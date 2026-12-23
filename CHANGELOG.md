@@ -1,6 +1,7 @@
 ### Unreleased
 
 * Add Brazilian Portuguese (pt-BR) locale #417
+* Search matches records by their primary key as well as their searchable text columns
 
 ### 3.4.2
 

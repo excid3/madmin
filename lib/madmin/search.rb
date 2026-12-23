@@ -28,13 +28,22 @@ module Madmin
     end
 
     def query_template
-      search_attributes.map do |attr|
+      clauses = search_attributes.map do |attr|
         table_name = query_table_name(attr)
         searchable_fields(attr).map do |field|
           column_name = column_to_query(field)
           "LOWER(CAST(#{table_name}.#{column_name} AS CHAR(256))) LIKE ?"
         end.join(" OR ")
-      end.join(" OR ")
+      end
+
+      clauses << primary_key_template if search_by_primary_key?
+      clauses.join(" OR ")
+    end
+
+    def primary_key_template
+      table_name = query_table_name(primary_key)
+      column_name = column_to_query(primary_key)
+      "LOWER(CAST(#{table_name}.#{column_name} AS CHAR(256))) LIKE ?"
     end
 
     def searchable_fields(attr)
@@ -45,7 +54,17 @@ module Madmin
       fields_count = search_attributes.sum do |attr|
         searchable_fields(attr).count
       end
+      fields_count += 1 if search_by_primary_key?
       ["%#{@query.downcase}%"] * fields_count
+    end
+
+    def search_by_primary_key?
+      search_attributes.any? && primary_key
+    end
+
+    def primary_key
+      key = @scoped_resource.primary_key
+      key if key.is_a?(String) || key.is_a?(Symbol)
     end
 
     def search_attributes
