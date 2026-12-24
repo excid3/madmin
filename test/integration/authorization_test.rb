@@ -169,14 +169,10 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
       get madmin_post_path(@post)
       assert_response :success
 
-      get madmin_post_path(@other_post)
-      assert_response :not_found
-      patch madmin_post_path(@other_post), params: {post: {title: "Nope"}}
-      assert_response :not_found
-      patch publish_madmin_post_path(@other_post)
-      assert_response :not_found
-      delete madmin_post_path(@other_post)
-      assert_response :not_found
+      assert_not_found { get madmin_post_path(@other_post) }
+      assert_not_found { patch madmin_post_path(@other_post), params: {post: {title: "Nope"}} }
+      assert_not_found { patch publish_madmin_post_path(@other_post) }
+      assert_not_found { delete madmin_post_path(@other_post) }
     end
 
     assert_equal "Theirs", @other_post.reload.title
@@ -260,5 +256,15 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
       assert_redirected_to madmin_user_path(@other_user)
       assert_equal "Changed", @other_post.reload.title
     end
+  end
+
+  private
+
+  # Older Rails versions raise the error in tests instead of rendering the 404
+  def assert_not_found
+    yield
+    assert_response :not_found
+  rescue ActiveRecord::RecordNotFound
+    pass
   end
 end
