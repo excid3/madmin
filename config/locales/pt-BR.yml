@@ -55,6 +55,26 @@ pt-BR:
       range: "Exibindo de %{from} a %{to}"
       empty: Nenhum registro encontrado
       per_page: Por página
+    bulk:
+      select_page: Selecionar todos nesta página
+      select_record: "Selecionar %{name}"
+      selected_html: "Selecionados: %{count}"
+      select_all: "Selecionar todos os %{count}"
+      clear: Limpar seleção
+      confirm: "%{action}: aplicar aos registros selecionados (%{count})?"
+      confirm_delete: "Excluir os registros selecionados (%{count})? Esta ação não pode ser desfeita."
+      deleted:
+        one: 1 registro excluído
+        other: "%{count} registros excluídos"
+      not_deleted:
+        one: Não foi possível excluir 1 registro
+        other: "Não foi possível excluir %{count} registros"
+      updated:
+        one: 1 registro atualizado
+        other: "%{count} registros atualizados"
+      not_updated:
+        one: Não foi possível atualizar 1 registro
+        other: "Não foi possível atualizar %{count} registros"
     filters:
       button: Filtros
       heading: Exibir registros em que

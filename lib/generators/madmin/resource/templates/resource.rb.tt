@@ -23,6 +23,10 @@ class <%= class_name %>Resource < Madmin::Resource
   #   link_to "Bulk Import", bulk_import_path, class: "btn btn-secondary"
   # end
 
+  # Add actions for the records checked on the index page. Calls bulk_publish in
+  # the controller, with `patch :bulk_publish, on: :collection` in the routes
+  # bulk_action :publish
+
   # Customize the display name of records in the admin area.
   # def self.display_name(record) = record.name
 
