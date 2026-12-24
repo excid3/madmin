@@ -19,6 +19,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.2.0"
 
   spec.add_dependency "rails", ">= 7.0.0"
+  spec.add_dependency "csv"
   spec.add_dependency "importmap-rails"
   spec.add_dependency "stimulus-rails"
   spec.add_dependency "turbo-rails"

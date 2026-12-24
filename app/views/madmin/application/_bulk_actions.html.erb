@@ -1,0 +1,23 @@
+<%# Shown while records are checked on the index. Submits their ids, or `bulk_all` with the index params for every matching record %>
+<%# The token is the global one, because each button submits to its own URL %>
+<%= form_with url: resource.index_path, id: "bulk-form", class: "bulk-actions", html: { hidden: true }, authenticity_token: form_authenticity_token, data: { bulk_target: "bar" } do %>
+  <%# Everything else in the URL is kept, since a custom `scoped_resources` may narrow the list by it %>
+  <%= index_params_fields except: Madmin::ResourceController::BULK_PARAMS %>
+  <%= hidden_field_tag :bulk_all, 1, id: nil, disabled: true, data: { bulk_target: "all" } %>
+
+  <span><%= t("madmin.bulk.selected_html", count: tag.strong(0, data: { bulk_target: "count" })) %></span>
+
+  <% if page.count && page.count > @records.size %>
+    <%= tag.button t("madmin.bulk.select_all", count: page.count), type: "button", class: "btn-link", data: { bulk_target: "selectAll", action: "bulk#selectAll" } %>
+  <% end %>
+  <%= tag.button t("madmin.bulk.clear"), type: "button", class: "btn-link", data: { action: "bulk#clear" } %>
+
+  <div class="actions">
+    <% available_bulk_actions.each do |name| %>
+      <%= tag.button resource.bulk_action_label(name),
+        name: "_method", value: resource.bulk_action_method(name), formaction: resource.bulk_action_path(name),
+        class: class_names("btn", (name == :destroy) ? "btn-danger" : "btn-secondary"),
+        data: { bulk_target: "submit", confirm: resource.bulk_action_confirmation(name) } %>
+    <% end %>
+  </div>
+<% end %>

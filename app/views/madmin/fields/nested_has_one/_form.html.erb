@@ -5,14 +5,14 @@
     <% end %>
   </template>
 
-  <% if (object = field.value(record)) %>
+  <% if (object = editable_nested_records(field, record)) %>
     <%= form.fields_for field.attribute_name, object do |nested_form| %>
       <%= render partial: field.to_partial_path("fields"), locals: { f: nested_form, field: field } %>
     <% end %>
   <% end %>
 
   <%# Nothing is created until "Add" is clicked, since the template isn't submitted %>
-  <%= tag.div data: { nested_form_target: "links" }, hidden: object.present? do %>
-    <%= link_to t("madmin.nested_form.add_new"), "#", data: { action: "click->nested-form#add_association" } %>
+  <%= tag.div data: { nested_form_target: "links" }, hidden: field.value(record).present? do %>
+    <%= link_to t("madmin.nested_form.add_new"), "#", data: { action: "click->nested-form#add_association" } if authorized?(:create, field.to_model) %>
   <% end %>
 </div>

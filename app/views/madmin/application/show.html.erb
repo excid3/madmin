@@ -2,7 +2,7 @@
 
 <header class="header">
   <h1>
-    <%= link_to resource.friendly_plural_name, resource.index_path %>
+    <%= link_to_if authorized?(:index, resource.model), resource.friendly_plural_name, resource.index_path %>
     /
     <%= resource.display_name(@record) %>
   </h1>
@@ -12,8 +12,8 @@
       <%= instance_exec(@record, &action) %>
     <% end %>
     <% unless resource.readonly? %>
-      <%= link_to t("madmin.actions.edit"), resource.edit_path(@record), class: "btn btn-secondary" %>
-      <%= button_to t("madmin.actions.delete"), resource.show_path(@record), method: :delete, data: { turbo_confirm: resource.delete_confirmation(@record) }, class: "btn btn-danger" %>
+      <%= link_to t("madmin.actions.edit"), resource.edit_path(@record), class: "btn btn-secondary" if changeable?(:update, @record) %>
+      <%= button_to t("madmin.actions.delete"), resource.show_path(@record), method: :delete, data: { turbo_confirm: resource.delete_confirmation(@record) }, class: "btn btn-danger" if changeable?(:destroy, @record) %>
     <% end %>
   </div>
 </header>

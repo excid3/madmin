@@ -1,4 +1,5 @@
 <% page, records = field.paginated_value(record, params) %>
+<% check_reach(records) %>
 <% records.each do |object| %>
   <% if (associated_resource = field.associated_resource_for(object)) %>
     <div><%= link_to_record associated_resource, object %></div>

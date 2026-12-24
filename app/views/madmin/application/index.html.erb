@@ -22,7 +22,12 @@
       <%= instance_exec(&action) %>
     <% end %>
 
-    <% unless resource.readonly? %>
+    <% if resource.exportable? && authorized?(:export, resource.model) %>
+      <%# Turbo can't show a file, and would start the export when the link is hovered %>
+      <%= link_to t("madmin.actions.export"), index_path_with(format: :csv), class: "btn btn-secondary", data: { turbo: false } %>
+    <% end %>
+
+    <% if !resource.readonly? && authorized?(:create, resource.model) %>
       <%= link_to resource.new_path, class: "btn btn-secondary" do %>
         <%= t("madmin.actions.new") %> <%= tag.span resource.friendly_name, class: "hidden md:inline-block" %>
       <% end %>
@@ -42,10 +47,17 @@
   <% end %>
 </nav>
 
+<% bulk = available_bulk_actions.any? %>
+<%= tag.div data: ({ controller: "bulk", bulk_total_value: @page.count } if bulk) do %>
+<%= render "bulk_actions", page: @page if bulk %>
+
 <div class="table-scroll">
   <table>
     <thead>
       <tr>
+        <% if bulk %>
+          <th class="bulk-select"><%= check_box_tag nil, nil, false, id: nil, aria: { label: t("madmin.bulk.select_page") }, data: { bulk_target: "page", action: "bulk#togglePage" } %></th>
+        <% end %>
         <% resource.attributes.values.each do |attribute| %>
           <% next if attribute.field.nil? %>
           <% next unless attribute.field.visible?(action_name) %>
@@ -59,6 +71,9 @@
     <tbody>
       <% @records.each do |record| %>
         <tr>
+          <% if bulk %>
+            <td class="bulk-select"><%= check_box_tag "bulk_ids[]", record.id, false, id: nil, form: "bulk-form", aria: { label: t("madmin.bulk.select_record", name: resource.display_name(record)) }, data: { bulk_target: "record", action: "bulk#update" } %></td>
+          <% end %>
           <% resource.attributes.values.each do |attribute| %>
             <% next if attribute.field.nil? %>
             <% next unless attribute.field.visible?(action_name) %>
@@ -66,8 +81,8 @@
           <% end %>
 
           <td class="actions">
-            <%= link_to t("madmin.actions.view"), resource.show_path(record), class: "btn btn-secondary" %>
-            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" unless resource.readonly? %>
+            <%= link_to t("madmin.actions.view"), resource.show_path(record), class: "btn btn-secondary" if authorized?(:show, record) %>
+            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" if !resource.readonly? && changeable?(:update, record) %>
 
             <% resource.collection_member_actions.each do |action| %>
               <%= instance_exec(record, &action) %>
@@ -78,5 +93,6 @@
     </tbody>
   </table>
 </div>
+<% end %>
 
 <%= render "pagination", page: @page %>
