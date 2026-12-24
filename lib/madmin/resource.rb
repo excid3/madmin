@@ -228,8 +228,11 @@ module Madmin
         self.bulk_actions |= [name.to_sym]
       end
 
-      # Bulk actions to offer, with deleting last
+      # Bulk actions to offer, with deleting last. None for composite primary
+      # keys, which a checkbox can't submit
       def routed_bulk_actions
+        return [] if model.try(:primary_key).is_a?(::Array)
+
         bulk_actions.select { |name| route?("bulk_#{name}") }.partition { |name| name != :destroy }.flatten
       end
 

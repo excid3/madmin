@@ -12,6 +12,50 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     assert_select "td.bulk-select input[name='ids[]'][form=bulk-form]", Post.count
   end
 
+  test "the bar starts hidden" do
+    get madmin_posts_path
+
+    assert_select "form#bulk-form[hidden]"
+  end
+
+  test "params in the URL can't widen the selection" do
+    get "/madmin/posts?all=1&ids[]=#{posts(:two).id}&_method=delete&q=My&account=5"
+
+    assert_select "#bulk-form input[name=all]", 1
+    assert_select "#bulk-form input[name=all][disabled]", 1
+    assert_select "#bulk-form input[name='ids[]']", false
+    assert_select "#bulk-form input[name=_method]", false
+
+    # Other params may narrow a custom scoped_resources, so they're kept
+    assert_select "#bulk-form input[name=q][value=My]"
+    assert_select "#bulk-form input[name=account][value='5']"
+  end
+
+  test "returns to the index with its params and nothing else" do
+    patch bulk_publish_madmin_posts_path, params: {ids: [posts(:one).id], account: "5", host: "example.org", authenticity_token: "x"}
+
+    assert_redirected_to "http://www.example.com/madmin/posts?account=5&host=example.org"
+  end
+
+  test "counts records marked readonly and carries on" do
+    readonly = posts(:one)
+    Post.after_find { readonly! if id == readonly.id }
+
+    patch bulk_publish_madmin_posts_path, params: {ids: Post.ids}
+
+    assert_equal "Updated 1 record", flash[:notice]
+    assert_equal "1 record could not be updated", flash[:alert]
+  ensure
+    Post.reset_callbacks(:find)
+  end
+
+  test "models with a composite primary key have no bulk actions" do
+    Post.singleton_class.define_method(:primary_key) { ["user_id", "id"] }
+    assert_empty PostResource.routed_bulk_actions
+  ensure
+    Post.singleton_class.remove_method(:primary_key)
+  end
+
   test "index has no checkboxes without a route" do
     get madmin_users_path
 

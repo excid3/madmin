@@ -374,7 +374,9 @@ class PostResource < Madmin::Resource
 end
 ```
 
-Resources for models without a database table have to override `bulk_ids` and `run_bulk_action` in their controller.
+`readonly?` turns off bulk delete. Your own bulk actions still run on a read-only resource, like `member_action` buttons do, so leave them out or refuse them with `authorized?` there.
+
+Models with a composite primary key don't get bulk actions. Resources for models without a database table have to override `bulk_ids` and `run_bulk_action` in their controller.
 
 ## Extending Madmin
 

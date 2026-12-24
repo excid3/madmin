@@ -4,6 +4,9 @@ module Madmin
   class ResourceController < Madmin::ApplicationController
     include SortHelper
 
+    # What the bulk form sends for itself. Its other params are the index's
+    BULK_PARAMS = %w[all ids _method authenticity_token].freeze
+
     before_action :set_record, except: [:index, :new, :create], unless: :bulk_action
     before_action :enforce_authorization
     before_action :enforce_readonly, only: [:new, :create, :edit, :update, :destroy, :bulk_destroy]
@@ -84,7 +87,7 @@ module Madmin
         scoped_resources.where(resource.model.primary_key => batch).to_a.uniq.each do |record|
           changed += 1 if bulk_allowed?(bulk_action, record) && yield(record)
         rescue ::ActiveRecord::RecordInvalid, ::ActiveRecord::RecordNotSaved, ::ActiveRecord::RecordNotDestroyed,
-          ::ActiveRecord::DeleteRestrictionError, ::ActiveRecord::InvalidForeignKey
+          ::ActiveRecord::ReadOnlyRecord, ::ActiveRecord::DeleteRestrictionError, ::ActiveRecord::InvalidForeignKey
           next
         end
       end
@@ -93,7 +96,7 @@ module Madmin
       done, failed = (bulk_action == :destroy) ? [:deleted, :not_deleted] : [:updated, :not_updated]
       flash[:notice] = t("madmin.bulk.#{done}", count: changed) if changed > 0
       flash[:alert] = t("madmin.bulk.#{failed}", count: unchanged) if unchanged > 0
-      redirect_to resource.index_path(bulk_index_params), status: :see_other
+      redirect_to bulk_return_path, status: :see_other
     end
 
     # The checked ids, or with `all`, the ids of every record matching the
@@ -107,9 +110,9 @@ module Madmin
       records.ids.uniq
     end
 
-    # The index params the bulk form carries, to return to the same list
-    def bulk_index_params
-      request.request_parameters.slice("scope", "q", "sort", "direction", "per_page", "filters")
+    # The index with the params the bulk form carried, to return to the same list
+    def bulk_return_path
+      [resource.index_path, request.request_parameters.except(*BULK_PARAMS).to_query.presence].compact.join("?")
     end
 
     # The bulk action being requested, like :publish for `bulk_publish`
