@@ -48,6 +48,12 @@ module Madmin
       true
     end
 
+    # The param permitted when saving from the given action's form. Nested fields
+    # override this, since their own fields can differ between forms
+    def permitted_param(action)
+      to_param
+    end
+
     # Converts the submitted form value into the value assigned to the record
     def cast(value)
       value
