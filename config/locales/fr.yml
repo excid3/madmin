@@ -17,6 +17,7 @@ fr:
       new: Nouveau
       remove: Retirer
       cancel: Annuler
+      export: Exporter en CSV
     search:
       placeholder: Rechercher
     titles:
@@ -27,6 +28,9 @@ fr:
         one: Il y a eu 1 erreur dans votre soumission
         other: Il y a eu %{count} erreurs dans votre soumission
     flash:
+      created: "%{name} a été créé"
+      updated: "%{name} a été mis à jour"
+      destroyed: "%{name} a été supprimé"
       readonly: "%{name} est en lecture seule"
       destroy_failed: "%{name} n'a pas pu être supprimé"
       destroy_restricted: "%{name} n'a pas pu être supprimé car d'autres enregistrements en dépendent"
@@ -42,6 +46,9 @@ fr:
     missing_resource:
       message: "%{resource} est introuvable."
       create_hint: "Pour le créer, exécutez :"
+    not_authorized:
+      title: "Accès refusé"
+      message: "Vous n'avez pas l'autorisation d'effectuer cette action."
     pagination:
       label: Pagination
       previous: Précédent
@@ -50,6 +57,26 @@ fr:
       range: "Affichage de %{from} à %{to}"
       empty: Aucun enregistrement trouvé
       per_page: Par page
+    bulk:
+      select_page: Tout sélectionner sur cette page
+      select_record: "Sélectionner %{name}"
+      selected_html: "%{count} sélectionnés"
+      select_all: "Sélectionner les %{count}"
+      clear: Effacer la sélection
+      confirm: "%{action} : appliquer aux enregistrements sélectionnés (%{count}) ?"
+      confirm_delete: "Supprimer les enregistrements sélectionnés (%{count}) ? Cette action est irréversible."
+      deleted:
+        one: 1 enregistrement supprimé
+        other: "%{count} enregistrements supprimés"
+      not_deleted:
+        one: 1 enregistrement n'a pas pu être supprimé
+        other: "%{count} enregistrements n'ont pas pu être supprimés"
+      updated:
+        one: "1 enregistrement mis à jour"
+        other: "%{count} enregistrements mis à jour"
+      not_updated:
+        one: "1 enregistrement n'a pas pu être mis à jour"
+        other: "%{count} enregistrements n'ont pas pu être mis à jour"
     filters:
       button: "Filtres"
       heading: "Afficher les enregistrements où"

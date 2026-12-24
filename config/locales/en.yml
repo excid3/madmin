@@ -17,6 +17,7 @@ en:
       new: New
       remove: Remove
       cancel: Cancel
+      export: Export CSV
     search:
       placeholder: Search
     titles:
@@ -27,6 +28,9 @@ en:
         one: There was 1 error with your submission
         other: There were %{count} errors with your submission
     flash:
+      created: "%{name} was created"
+      updated: "%{name} was updated"
+      destroyed: "%{name} was deleted"
       readonly: "%{name} is read-only"
       destroy_failed: "%{name} could not be deleted"
       destroy_restricted: "%{name} could not be deleted because other records depend on it"
@@ -42,6 +46,9 @@ en:
     missing_resource:
       message: "%{resource} is missing."
       create_hint: "Create it by running:"
+    not_authorized:
+      title: "Not authorized"
+      message: "You don't have permission to do that."
     pagination:
       label: Pagination
       previous: Previous
@@ -50,6 +57,26 @@ en:
       range: "Displaying %{from}-%{to}"
       empty: No records found
       per_page: Per page
+    bulk:
+      select_page: Select all on this page
+      select_record: "Select %{name}"
+      selected_html: "%{count} selected"
+      select_all: "Select all %{count}"
+      clear: Clear selection
+      confirm: "%{action} the selected records (%{count})?"
+      confirm_delete: "Delete the selected records (%{count})? This can't be undone."
+      deleted:
+        one: Deleted 1 record
+        other: "Deleted %{count} records"
+      not_deleted:
+        one: 1 record could not be deleted
+        other: "%{count} records could not be deleted"
+      updated:
+        one: "Updated 1 record"
+        other: "Updated %{count} records"
+      not_updated:
+        one: "1 record could not be updated"
+        other: "%{count} records could not be updated"
     filters:
       button: "Filters"
       heading: "Show records where"

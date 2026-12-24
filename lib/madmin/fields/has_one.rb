@@ -9,6 +9,10 @@ module Madmin
         attribute_name if reflection && !picks_one_of_many?(reflection)
       end
 
+      def csv_value(record)
+        csv_name(value(record))
+      end
+
       def associated_resource_for(object)
         Madmin.resource_for(object)
       rescue MissingResource

@@ -33,6 +33,18 @@ class AuthorField < Madmin::Field
 end
 ```
 
+### CSV Export
+
+CSV exports write a field's `value`. Return something else from `csv_value` when that isn't what belongs in a spreadsheet:
+
+```ruby
+class AuthorField < Madmin::Field
+  def csv_value(record)
+    value(record)&.full_name
+  end
+end
+```
+
 ### Searchable Selects
 
 Madmin's `select` Stimulus controller turns a `<select>` into a searchable combobox. Belongs to and has many fields use it to search the associated resource, and custom fields can use it to load options from any endpoint, such as an external API.

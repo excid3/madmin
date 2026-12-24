@@ -7,6 +7,7 @@ module Madmin
     class_attribute :attributes, default: ActiveSupport::OrderedHash.new
     class_attribute :member_actions, default: []
     class_attribute :collection_actions, default: []
+    class_attribute :bulk_actions, default: [:destroy]
     class_attribute :scopes, default: []
     class_attribute :menu_options, instance_reader: false
 
@@ -15,6 +16,7 @@ module Madmin
         base.attributes = attributes.dup
         base.member_actions = member_actions.dup
         base.collection_actions = collection_actions.dup
+        base.bulk_actions = bulk_actions.dup
         base.scopes = scopes.dup
         super
       end
@@ -131,10 +133,16 @@ module Madmin
       # Whether a route is drawn for the given action on this resource's controller
       # For example: PostResource.route?(:destroy)
       def route?(action)
-        controller = "madmin/#{model.model_name.collection}"
-        Rails.application.routes.routes.any? do |route|
-          route.defaults[:controller] == controller && route.defaults[:action] == action.to_s
-        end
+        find_route(action).present?
+      end
+
+      def bulk_action_path(name)
+        route_path([:madmin, route_namespace, model], action: :"bulk_#{name}")
+      end
+
+      # The HTTP method the bulk action's route is drawn with, like "patch"
+      def bulk_action_method(name)
+        find_route("bulk_#{name}").verb.split("|").first.downcase
       end
 
       def becomes(record)
@@ -181,13 +189,26 @@ module Madmin
       # defer to the resource of the record they belong to, and that check lives
       # here because ActiveStorage::AttachmentResource is generated into the host app
       def readonly_for?(record)
-        readonly? || (record.is_a?(::ActiveStorage::Attachment) && Madmin.resource_for(record.record).readonly?)
+        return true if readonly?
+        return false unless defined?(::ActiveStorage::Attachment) && record.is_a?(::ActiveStorage::Attachment) && record.record
+
+        Madmin.resource_for(record.record).readonly?
+      rescue MissingResource
+        # No resource, or several to choose from, where any read-only one counts
+        record.record.class.ancestors.any? { |model| Madmin.resources_by_model[model]&.any?(&:readonly?) }
       end
 
       # Override to return true for tables too large to count. Index and has many
       # pages then page with Previous and Next links and no page numbers or total
       def countless?
         false
+      end
+
+      # Whether the index can be exported as CSV. Off by default for tables too
+      # large to count, and for models without a table since their collection
+      # may only hold one page. Override to change it
+      def exportable?
+        !countless? && model.respond_to?(:arel_table)
       end
 
       def sortable_columns
@@ -224,6 +245,38 @@ module Madmin
 
       def collection_action(&block)
         collection_actions << block
+      end
+
+      # Adds a button for the records checked on the index. It calls `bulk_<name>`
+      # on the resource's controller and shows once that route is drawn:
+      # `resources :posts do patch :bulk_publish, on: :collection end`
+      #
+      # :destroy is built in and only needs its route
+      def bulk_action(name)
+        self.bulk_actions |= [name.to_sym]
+      end
+
+      # Bulk actions to offer, with deleting last. None for composite primary
+      # keys, which a checkbox can't submit
+      def routed_bulk_actions
+        return [] if model.try(:primary_key).is_a?(::Array)
+
+        bulk_actions.select { |name| route?("bulk_#{name}") }.partition { |name| name != :destroy }.flatten
+      end
+
+      # Looks up madmin.bulk_actions.<param_key>.<name>, then
+      # madmin.bulk_actions.<name> in I18n, falling back to the humanized name.
+      # Override for custom labels.
+      def bulk_action_label(name)
+        defaults = [:"madmin.bulk_actions.#{name}", (:"madmin.actions.delete" if name == :destroy), name.to_s.humanize]
+        I18n.t("madmin.bulk_actions.#{param_key}.#{name}", default: defaults.compact)
+      end
+
+      # Override for custom wording, where %{count} is replaced with the number
+      # of selected records. Return nil to skip the confirmation.
+      def bulk_action_confirmation(name)
+        key = (name == :destroy) ? "madmin.bulk.confirm_delete" : "madmin.bulk.confirm"
+        I18n.t(key, action: bulk_action_label(name), count: "%{count}")
       end
 
       def field_for_type(type)
@@ -387,11 +440,18 @@ module Madmin
         model
         route_namespace
         menu_options
-        Ractor.make_shareable([attributes, scopes, member_actions, collection_actions, @menu_options])
+        Ractor.make_shareable([attributes, scopes, member_actions, collection_actions, bulk_actions, @menu_options])
         self
       end
 
       private
+
+      def find_route(action)
+        controller = "madmin/#{model.model_name.collection}"
+        Rails.application.routes.routes.find do |route|
+          route.defaults[:controller] == controller && route.defaults[:action] == action.to_s
+        end
+      end
 
       def model_attribute_types
         model.try(:attribute_types) || {}

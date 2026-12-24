@@ -23,6 +23,12 @@ module Madmin
       record.try(attribute_name)
     end
 
+    # The value in a CSV export. Override it when `value` isn't what belongs
+    # in a spreadsheet, such as an object that needs a name
+    def csv_value(record)
+      value(record)
+    end
+
     def to_partial_path(name)
       unless %w[index show form].include? name.to_s
         raise ArgumentError, "`partial` must be 'index', 'show', or 'form'"
@@ -33,6 +39,12 @@ module Madmin
 
     def to_param
       attribute_name
+    end
+
+    # The key the field's value is submitted under
+    def param_name
+      param = to_param
+      (param.is_a?(Hash) ? param.keys.first : param).to_s
     end
 
     # The param permitted when saving from the given action's form. Nested fields
@@ -98,6 +110,13 @@ module Madmin
     # nil when the model has no such association, like ActiveModel classes
     def reflection(name = attribute_name)
       model.try(:reflect_on_association, name)
+    end
+
+    # Names a record like the links to it do
+    def csv_name(object)
+      Madmin.resource_for(object).display_name(object) if object
+    rescue MissingResource
+      "#{object.class} ##{object.id}"
     end
 
     # Only database columns can be filtered, and not encrypted ones since their

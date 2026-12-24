@@ -14,6 +14,11 @@ module Madmin
         end
       end
 
+      def csv_value(record)
+        value = value(record)
+        (value.nil? || value.is_a?(::String)) ? value : JSON.generate(value)
+      end
+
       def cast(value)
         JSON.parse(value) if value.present?
       rescue JSON::ParserError

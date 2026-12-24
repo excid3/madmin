@@ -43,6 +43,25 @@ class IndexPreloadTest < ActionDispatch::IntegrationTest
     assert_equal few, many
   end
 
+  test "comments export runs the same number of queries for any number of rows" do
+    create_comments(@posts.first(2))
+    few = count_queries { get madmin_comments_path(format: :csv) }
+    assert_response :success
+
+    create_comments(@posts.last(4))
+    many = count_queries { get madmin_comments_path(format: :csv) }
+    assert_equal 7, CSV.parse(response.body).size
+    assert_includes response.body, "User 5"
+
+    assert_equal few, many
+  end
+
+  test "exports that can't be batched preload too" do
+    create_comments(@posts)
+    batch = Madmin::CommentsController.new.send(:export_batches, Comment.distinct).first
+    assert batch.all? { |comment| comment.association(:user).loaded? && comment.association(:commentable).loaded? }
+  end
+
   test "polymorphic columns preload records of different types" do
     create_comments(@posts)
     @users.each { |user| Comment.insert!({body: "On a user", user_id: user.id, commentable_type: "User", commentable_id: user.id, created_at: Time.current, updated_at: Time.current}) }
