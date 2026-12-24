@@ -24,6 +24,12 @@ module Madmin
       record.try(attribute_name)
     end
 
+    # The value in a CSV export. Override it when `value` isn't what belongs
+    # in a spreadsheet, such as an object that needs a name
+    def csv_value(record)
+      value(record)
+    end
+
     def to_partial_path(name)
       unless %w[index show form].include? name.to_s
         raise ArgumentError, "`partial` must be 'index', 'show', or 'form'"
@@ -91,6 +97,11 @@ module Madmin
       false
     end
 
+    # What the index should preload to show this field without a query per row,
+    # as an association name or a hash of nested ones, or nil for nothing
+    def index_preload
+    end
+
     def filter_type
       self.class.filter_type if filterable?
     end
@@ -111,6 +122,18 @@ module Madmin
     end
 
     private
+
+    # nil when the model has no such association, like ActiveModel classes
+    def reflection(name = attribute_name)
+      model.try(:reflect_on_association, name)
+    end
+
+    # Names a record like the links to it do
+    def csv_name(object)
+      Madmin.resource_for(object).display_name(object) if object
+    rescue MissingResource
+      "#{object.class} ##{object.id}"
+    end
 
     # Only database columns can be filtered, and not encrypted ones since their
     # stored values can't be compared. `filter: false` turns it off

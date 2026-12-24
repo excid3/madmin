@@ -31,6 +31,7 @@ class DestroyTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to madmin_posts_path
     assert_equal "Post could not be deleted", flash[:alert]
+    assert_nil flash[:notice]
   end
 
   test "destroy shows an alert when other records restrict the deletion" do

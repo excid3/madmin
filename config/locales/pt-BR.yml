@@ -18,6 +18,7 @@ pt-BR:
       new: Novo
       remove: Remover
       cancel: Cancelar
+      export: Exportar CSV
     search:
       placeholder: Buscar
     titles:
@@ -28,6 +29,9 @@ pt-BR:
         one: Houve 1 erro ao enviar o formulário
         other: Houve %{count} erros ao enviar o formulário
     flash:
+      created: "%{name}: criação concluída"
+      updated: "%{name}: atualização concluída"
+      destroyed: "%{name}: exclusão concluída"
       readonly: "%{name} está em modo somente leitura"
       destroy_failed: "Não foi possível excluir %{name}"
       destroy_restricted: "Não foi possível excluir %{name} porque há outros registros vinculados"
@@ -54,6 +58,26 @@ pt-BR:
       range: "Exibindo de %{from} a %{to}"
       empty: Nenhum registro encontrado
       per_page: Por página
+    bulk:
+      select_page: Selecionar todos nesta página
+      select_record: "Selecionar %{name}"
+      selected_html: "Selecionados: %{count}"
+      select_all: "Selecionar todos os %{count}"
+      clear: Limpar seleção
+      confirm: "%{action}: aplicar aos registros selecionados (%{count})?"
+      confirm_delete: "Excluir os registros selecionados (%{count})? Esta ação não pode ser desfeita."
+      deleted:
+        one: 1 registro excluído
+        other: "%{count} registros excluídos"
+      not_deleted:
+        one: Não foi possível excluir 1 registro
+        other: "Não foi possível excluir %{count} registros"
+      updated:
+        one: 1 registro atualizado
+        other: "%{count} registros atualizados"
+      not_updated:
+        one: Não foi possível atualizar 1 registro
+        other: "Não foi possível atualizar %{count} registros"
     filters:
       button: Filtros
       heading: Exibir registros em que
