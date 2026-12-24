@@ -679,9 +679,39 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
       attributes = {"user_id" => @user.id, "user_attributes" => {"post_ids" => []}}
       assert_raises(Madmin::NotAuthorized) { controller.send(:authorize_params, @other_post, attributes) }
       assert_raises(Madmin::NotAuthorized) { controller.send(:authorize_params, @other_post, attributes.except("user_id").merge("user" => @user)) }
+
+      # The record it's switched from isn't touched
+      assert_nothing_raised { controller.send(:authorize_params, @post, {"user_attributes" => {"first_name" => "Changed"}, "user_id" => @other_user.id}) }
     end
   ensure
     Post.nested_attributes_options = Post.nested_attributes_options.except(:user)
+  end
+
+  test "two associations to the same model are checked on their own" do
+    third_post = Post.create!(title: "Third", user: @other_user)
+
+    with_permitted_params(UserResource, commented_post_ids: [], post_ids: []) do
+      # Adding through a join table doesn't make it missing from the other one
+      with_authorized(->(action, record) { !([:update, :destroy].include?(action) && record.is_a?(Post)) }) do
+        patch madmin_user_path(@user), params: {user: {commented_post_ids: ["", third_post.id], post_ids: ["", @post.id]}}
+        assert_redirected_to madmin_user_path(@user)
+        assert_equal [third_post], @user.reload.commented_posts.where(id: third_post.id)
+        assert_equal @other_user, third_post.reload.user
+
+        # Nor does it allow adding it to the other one
+        patch madmin_user_path(@user), params: {user: {commented_post_ids: ["", @other_post.id], post_ids: ["", @post.id, @other_post.id]}}
+        assert_response :forbidden
+        assert_equal @other_user, @other_post.reload.user
+      end
+    end
+  end
+
+  test "an attachment on its own blob doesn't loop" do
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("a"), filename: "a.txt")
+    ActiveStorage::Attachment.create!(name: "preview_image", record: blob, blob: blob)
+
+    get madmin_active_storage_attachments_path
+    assert_response :success
   end
 
   private

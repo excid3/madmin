@@ -150,7 +150,8 @@ module Madmin
     def authorize_params(record, attributes)
       return unless record.is_a?(::ActiveRecord::Base)
 
-      attributes.each do |name, value|
+      # Rails assigns hashes last, so the links are known before the nested records
+      attributes.partition { |_, value| !value.is_a?(Hash) }.flatten(1).each do |name, value|
         if (association = association_for_ids(record.class, name.to_s))
           authorize_ids(record, association, value)
         elsif (association = nested_association(record.class, name.to_s))
@@ -179,20 +180,24 @@ module Madmin
       current = record.persisted? ? Array(record.public_send(association.name)) : []
 
       # The same record can be submitted twice, so what was linked to it before counts
-      current |= linked_to(record).grep(klass)
+      current |= linked_to(record, association)
       removed = current.reject { |linked| ids.include?(linked.id.to_s) }
       added = klass.where(klass.primary_key => ids - current.map { |linked| linked.id.to_s }).to_a
 
       check_reach(removed + added)
       added.each { |linked| authorize_link(linked, association) }
       removed.each { |linked| authorize_link(linked, association, action: deletes_removed?(association) ? :destroy : :update) }
-      linked_to(record).concat(added)
+      linked_to(record, association).concat(added)
     end
 
-    # The records linked to this one so far in the request
-    def linked_to(record)
+    # The records linked to this one so far in the request, by associations that
+    # write the same foreign key. One with a join table shares nothing
+    def linked_to(record, association)
+      return [] unless writes_linked?(association)
+
       @linked ||= {}
-      @linked[record.persisted? ? [record.class.base_class, record.id] : record.object_id] ||= []
+      owner = record.persisted? ? [record.class.base_class, record.id] : record.object_id
+      @linked[[owner, association.klass.base_class, association.foreign_key.to_s, association.type]] ||= []
     end
 
     # Linking or unlinking writes the other record, unless there is a join record
@@ -208,8 +213,9 @@ module Madmin
       [:has_many, :has_one].include?(association.macro) && !association.through_reflection?
     end
 
+    # With destroy_async, taking a record out only clears its foreign key
     def deletes_removed?(association)
-      writes_linked?(association) && [:destroy, :destroy_async, :delete, :delete_all].include?(association.options[:dependent])
+      writes_linked?(association) && [:destroy, :delete, :delete_all].include?(association.options[:dependent])
     end
 
     def authorize_nested_params(record, association, value, siblings)
@@ -249,16 +255,16 @@ module Madmin
     end
 
     # The saved records a nested has_one or belongs_to could change. Other
-    # params can link a different one before its attributes are assigned
+    # params that link a different one are assigned before its attributes
     def nested_candidates(record, association, siblings)
       candidates = [record.public_send(association.name)]
-      candidates.concat(linked_to(record).grep(association.klass)) unless association.polymorphic?
 
-      if association.macro == :belongs_to
-        candidates << siblings[association.name.to_s]
-        if !association.polymorphic? && (key = siblings[association.foreign_key.to_s]).present?
-          candidates << association.klass.unscoped.find_by(association.association_primary_key => key)
-        end
+      if association.macro == :has_one
+        candidates.concat(linked_to(record, association))
+      elsif siblings.key?(association.name.to_s)
+        candidates = [siblings[association.name.to_s]]
+      elsif siblings.key?(association.foreign_key.to_s) && !association.polymorphic?
+        candidates = [association.klass.unscoped.find_by(association.association_primary_key => siblings[association.foreign_key.to_s])]
       end
 
       candidates.grep(::ActiveRecord::Base).select(&:persisted?).uniq
@@ -345,9 +351,9 @@ module Madmin
 
     # Loads the owners of all the records together, one step up at a time
     def preload_owners(records)
-      seen = Set.new.compare_by_identity
+      seen = Set.new
 
-      while (records = records.grep(::ActiveRecord::Base).select { |record| seen.add?(record) }).any?
+      while (records = records.grep(::ActiveRecord::Base).select { |record| seen.add?([record.class.base_class, record.id]) }).any?
         records.group_by { |record| record.class.base_class.name }.each do |name, parts|
           associations = case name
           when "ActiveStorage::Attachment", "ActionText::RichText" then :record

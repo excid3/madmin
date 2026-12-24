@@ -4,6 +4,7 @@ class User < ApplicationRecord
   has_one :latest_post, -> { order(created_at: :desc) }, class_name: "Post"
   has_one :profile, dependent: :destroy
   has_many :comments, dependent: :destroy
+  has_many :commented_posts, through: :comments, source: :commentable, source_type: "Post"
   has_and_belongs_to_many :habtms, join_table: :user_habtms, dependent: :destroy
 
   has_one_attached :avatar
