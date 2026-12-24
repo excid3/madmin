@@ -311,7 +311,7 @@ end
 
 Unlike `member_action`, blocks receive **no** arguments. Each block is `instance_exec`-ed on the index view context, so `link_to`, route helpers, `policy`, `current_user`, `params`, `resource`, and `@records` are all available. Multiple blocks render in registration order.
 
-Each block is responsible for its own authorization gating — if a button should be hidden for some users, guard it inside the block.
+Each block is responsible for its own authorization gating — if a button should be hidden for some users, guard it inside the block, for example with [`authorized?`](docs/authorization.md).
 
 ```ruby
 class PostResource < Madmin::Resource
@@ -369,6 +369,10 @@ This freezes the settings, the menu and every resource's attributes and actions.
 
 You can use a couple of strategies to authenticate users who are trying to
 access your madmin panel: [Authentication Docs](docs/authentication.md)
+
+## Authorization
+
+Everyone who can sign in to Madmin can do everything by default. Override `authorized?` and `accessible_records` in `Madmin::ApplicationController` to decide what each user can do and which records they can reach: [Authorization Docs](docs/authorization.md)
 
 ## Dark Mode
 

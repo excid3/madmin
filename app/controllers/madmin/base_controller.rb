@@ -4,6 +4,7 @@ module Madmin
   class BaseController < ActionController::Base
     include ::ActiveStorage::SetCurrent if defined?(::ActiveStorage)
 
+    include Madmin::Authorization
     include Madmin::Pagination
 
     protect_from_forgery with: :exception

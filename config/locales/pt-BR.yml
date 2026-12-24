@@ -43,6 +43,9 @@ pt-BR:
     missing_resource:
       message: "Recurso %{resource} não encontrado."
       create_hint: "Para criá-lo, execute:"
+    not_authorized:
+      title: "Acesso negado"
+      message: "Você não tem permissão para fazer isso."
     pagination:
       label: Paginação
       previous: Anterior

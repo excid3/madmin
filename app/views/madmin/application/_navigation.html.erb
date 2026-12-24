@@ -1,7 +1,7 @@
 <nav>
   <%= nav_link_to t("madmin.navigation.dashboard"), madmin_root_path %>
 
-  <% Madmin.menu.render do |item| %>
+  <% Madmin.menu.render(visible: ->(resource) { authorized?(:index, resource.model) }) do |item| %>
     <% if item.url %>
       <%= nav_link_to item.label, item.url, starts_with: item.url %>
     <% else %>

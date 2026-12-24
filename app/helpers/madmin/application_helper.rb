@@ -5,11 +5,32 @@ module Madmin
     include Rails.application.routes.url_helpers
 
     # Links to the record's page in its resource. Renders the name without a
-    # link when the resource's show route isn't drawn.
+    # link when the user isn't authorized to see it, can't reach it, or the
+    # resource's show route isn't drawn.
     def link_to_record(resource, record, **options)
+      return resource.display_name(record) unless authorized?(:show, record) && reachable?(record)
+
       link_to resource.display_name(record), resource.show_path(record), **options
     rescue Madmin::MissingRoute
       resource.display_name(record)
+    end
+
+    # Where an association's select searches for records. Without it, the select
+    # filters its own options
+    def select_url(field)
+      model = field.associated_resource&.model
+      field.index_path if model.nil? || authorized?(:index, model)
+    end
+
+    # The nested records the user may change. The others are left out of the
+    # form, so saving it doesn't touch them
+    def editable_nested_records(field, record)
+      records = field.value(record)
+      return records if records.nil?
+
+      check_reach(Array(records))
+      editable = Array(records).select { |nested| nested.new_record? || (reachable?(nested) && changeable?(:update, nested)) }
+      records.respond_to?(:to_ary) ? editable : editable.first
     end
 
     def clear_search_params

@@ -29,7 +29,8 @@ module Madmin
       end
     end
 
-    def render(&block)
+    # `visible` is called with each resource and leaves it out when it returns false
+    def render(visible: nil, &block)
       tree = Tree.new
       @items.each { |options| tree.add options }
       tree.instance_eval(&@before_render) if @before_render
@@ -37,6 +38,7 @@ module Madmin
       # Ensure all the resources have been added to the menu
       Madmin.resources.each do |resource|
         next if resource.menu_options == false
+        next if visible && !visible.call(resource)
         tree.add resource.menu_options
       end
 

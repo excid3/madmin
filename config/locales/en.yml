@@ -42,6 +42,9 @@ en:
     missing_resource:
       message: "%{resource} is missing."
       create_hint: "Create it by running:"
+    not_authorized:
+      title: "Not authorized"
+      message: "You don't have permission to do that."
     pagination:
       label: Pagination
       previous: Previous

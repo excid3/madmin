@@ -1,5 +1,10 @@
 ### Unreleased
 
+* Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations
+* Saving a record is all or nothing. A form with a validation error no longer adds or removes has many records
+* `skip` on nested fields also refuses the skipped associations' ids. Only the inputs were left out, so a hand-made request could still change them
+* Keep a polymorphic field's current value in its select when the `collection` doesn't include it, instead of selecting another record
+
 ### 3.5.0
 
 * Add Brazilian Portuguese (pt-BR) locale #417
