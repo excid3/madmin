@@ -17,6 +17,7 @@ en:
       new: New
       remove: Remove
       cancel: Cancel
+      export: Export CSV
     search:
       placeholder: Search
     titles:

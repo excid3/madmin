@@ -46,7 +46,7 @@ class PostResource < Madmin::Resource
   end
 
   collection_action do
-    link_to "Export CSV", main_app.madmin_posts_path(format: :csv), class: "btn btn-secondary"
+    link_to "View JSON", main_app.madmin_posts_path(format: :json), class: "btn btn-secondary"
   end
 
   # Uncomment this to customize the display name of records in the admin area.

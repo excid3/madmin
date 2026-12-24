@@ -23,6 +23,12 @@ module Madmin
       record.try(attribute_name)
     end
 
+    # The value in a CSV export. Override it when `value` isn't what belongs
+    # in a spreadsheet, such as an object that needs a name
+    def csv_value(record)
+      value(record)
+    end
+
     def to_partial_path(name)
       unless %w[index show form].include? name.to_s
         raise ArgumentError, "`partial` must be 'index', 'show', or 'form'"
@@ -96,6 +102,13 @@ module Madmin
     end
 
     private
+
+    # Names a record like the links to it do
+    def csv_name(object)
+      Madmin.resource_for(object).display_name(object) if object
+    rescue MissingResource
+      "#{object.class} ##{object.id}"
+    end
 
     # Whether every value of the column belongs to a record the block keeps.
     # Doesn't query when the block returns the relation as it was

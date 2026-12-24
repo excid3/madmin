@@ -15,6 +15,10 @@ module Madmin
         end
       end
 
+      def csv_value(record)
+        value(record).size
+      end
+
       def to_param
         {"#{attribute_name.to_s.singularize}_ids": []}
       end

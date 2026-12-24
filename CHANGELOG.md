@@ -1,6 +1,7 @@
 ### Unreleased
 
 * Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations
+* Add CSV export to index pages. The Export CSV button downloads every record in the list with the current columns, search, filters, scope and sorting. Return false from `Resource.exportable?` to turn it off, or refuse `:export` in `authorized?`. It's off for `countless?` resources. Custom fields can override `csv_value`. Apps that already added their own export button will show both. Views copied into your app need the button added. Adds the `csv` gem as a dependency, since apps on Ruby 3.4 and later can't load it otherwise, and the `madmin.actions.export` translation
 
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421

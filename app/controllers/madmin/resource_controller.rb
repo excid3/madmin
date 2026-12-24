@@ -19,6 +19,7 @@ module Madmin
         format.json {
           render json: @records.map { |r| {name: @resource.display_name(r), id: r.id} }
         }
+        format.csv { export_csv }
       end
     end
 
@@ -109,6 +110,40 @@ module Madmin
     # return an object responding to the Madmin::Page interface.
     def paginate_collection(collection)
       paginate(collection, page: params[:page], per_page: Madmin::Page.per_page_for(params[:per_page]), countless: resource.countless?)
+    end
+
+    # Sends every record the index lists, on all of its pages, as a CSV file
+    def export_csv
+      return head(:not_acceptable) unless resource.exportable?
+      raise Madmin::NotAuthorized unless authorized?(:export, resource.model)
+
+      send_data Madmin::CsvExport.new(resource, export_batches(scoped_resources)).to_csv,
+        filename: "#{resource.model.model_name.plural.dasherize}-#{Date.current}.csv",
+        type: "text/csv; charset=utf-8"
+    end
+
+    # Yields the records in groups, so a large export doesn't hold them all in
+    # memory. The ids are read once up front, which keeps the order of the index
+    # and means records added meanwhile can't repeat or push out others
+    def export_batches(collection, size: 1000)
+      return enum_for(:export_batches, collection, size: size) unless block_given?
+      return yield(collection) unless batchable?(collection)
+
+      collection = with_tiebreaker(collection)
+      key = collection.klass.primary_key
+      ids = (collection.eager_loading? ? collection : collection.except(:includes)).pluck(collection.klass.arel_table[key]).uniq
+
+      ids.each_slice(size) do |slice|
+        records = collection.unscope(:order, :limit, :offset).where(key => slice).index_by(&:id)
+        yield records.values_at(*slice).compact
+      end
+    end
+
+    # Reading only the ids would change the results of these, or break an
+    # order that uses a custom select
+    def batchable?(collection)
+      collection.is_a?(::ActiveRecord::Relation) && collection.klass.primary_key.is_a?(String) &&
+        collection.group_values.empty? && collection.select_values.empty? && !collection.distinct_value
     end
 
     def valid_scope

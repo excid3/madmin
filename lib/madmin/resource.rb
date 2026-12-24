@@ -182,6 +182,13 @@ module Madmin
         false
       end
 
+      # Whether the index can be exported as CSV. Off by default for tables too
+      # large to count, and for models without a table since their collection
+      # may only hold one page. Override to change it
+      def exportable?
+        !countless? && model.respond_to?(:arel_table)
+      end
+
       def sortable_columns
         model_column_names
       end

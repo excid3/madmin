@@ -7,6 +7,7 @@ require "turbo-rails"
 
 module Madmin
   autoload :CountlessPage, "madmin/countless_page"
+  autoload :CsvExport, "madmin/csv_export"
   autoload :Field, "madmin/field"
   autoload :Filter, "madmin/filter"
   autoload :GeneratorHelpers, "madmin/generator_helpers"

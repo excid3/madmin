@@ -12,6 +12,10 @@ module Madmin
         records.map { [Madmin.resource_for(_1).display_name(_1), _1.id] }
       end
 
+      def csv_value(record)
+        csv_name(value(record))
+      end
+
       def to_param
         "#{attribute_name}_id"
       end
