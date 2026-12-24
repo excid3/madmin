@@ -3,7 +3,6 @@
     <% nested_field = nested_attribute.field %>
     <% next if nested_field.nil? %>
     <% next unless nested_field.visible?(action_name) %>
-    <% next unless nested_field.visible?(:form) %>
 
     <div class="form-group">
       <%= render "madmin/shared/label", form: f, field: nested_field %>
