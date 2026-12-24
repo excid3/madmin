@@ -7,10 +7,11 @@ module Madmin
   # Saving is checked by what would change rather than by which fields were
   # submitted, so it doesn't matter how a change was spelled:
   #
-  # - `authorize_params` runs before assigning. Rails writes `comment_ids` and a
-  #   replaced has_one as soon as they are assigned, so those are checked first
+  # - `authorize_params` runs before assigning. Rails writes `comment_ids` as
+  #   soon as it's assigned, and rules have to see nested records as they are
+  #   saved, not as they were submitted
   # - `authorize_changes` runs between assigning and saving. It looks at the
-  #   record and the records nested in it, whichever params changed them
+  #   links and nested records that changed, whichever params changed them
   module Authorization
     extend ActiveSupport::Concern
 
@@ -48,9 +49,18 @@ module Madmin
     # Whether the user may update or destroy the record, including the records
     # it belongs to when it's a part of them, like an attachment
     def changeable?(action, record)
-      authorized?(action, record) && owners_of(record).all? do |owner|
-        authorized?(:update, owner) && reachable?(owner) && !(attachment?(record) && resource_for(owner.class)&.readonly?)
-      end
+      authorized?(action, record) && owners_changeable?(record) && !owner_readonly?(record)
+    end
+
+    def owners_changeable?(record)
+      owners_of(record).all? { |owner| authorized?(:update, owner) && reachable?(owner) }
+    end
+
+    # Attachments can't be changed when their record's resource is read-only
+    def owner_readonly?(record)
+      return false unless record.is_a?(::ActiveRecord::Base) && record.class.base_class.name == "ActiveStorage::Attachment"
+
+      direct_owners(record).any? { |owner| resource_for(owner.class)&.readonly? }
     end
 
     # Whether the record is one of the `accessible_records`. Records without a
@@ -90,7 +100,7 @@ module Madmin
       return accessible_records(records) if model == records.klass
 
       limited = limited_records(model)
-      limited ? records.where(model.primary_key => limited.select(model.primary_key)) : records
+      limited ? records.where(model.primary_key => limited.reselect(model.primary_key)) : records
     end
 
     # Rules are asked about the model of the resource a record is shown in,
@@ -105,30 +115,38 @@ module Madmin
     rescue Madmin::MissingResource
     end
 
-    # The records this one is a part of, so changing it changes them
+    # The records this one is a part of, so changing it changes them. They can be
+    # parts themselves, like the rich text a file is embedded in
     def owners_of(record)
+      owners = []
+      parts = [record]
+      while (part = parts.shift)
+        found = direct_owners(part) - owners - [record]
+        owners.concat(found)
+        parts.concat(found)
+      end
+      owners
+    end
+
+    def direct_owners(record)
       return [] unless record.is_a?(::ActiveRecord::Base)
 
       case record.class.base_class.name
       when "ActiveStorage::Attachment", "ActionText::RichText" then [record.record].compact
       when "ActiveStorage::Blob" then record.attachments.filter_map(&:record)
-      when "ActiveStorage::VariantRecord" then owners_of(record.blob)
+      when "ActiveStorage::VariantRecord" then [record.blob].compact
       else []
       end
     rescue NameError # The owner's class doesn't exist anymore
       []
     end
 
-    def attachment?(record)
-      record.class.base_class.name == "ActiveStorage::Attachment"
-    end
-
     def authorize_change(action, record)
       raise Madmin::NotAuthorized unless reachable?(record) && changeable?(action, record)
     end
 
-    # Checks what assigning the attributes writes right away: records added to
-    # and removed from a has_many by id, and a has_one that would be replaced
+    # Checks the records that the attributes link, unlink or nest, before any of
+    # them change
     def authorize_params(record, attributes)
       return unless record.is_a?(::ActiveRecord::Base)
 
@@ -136,7 +154,10 @@ module Madmin
         if (association = association_for_ids(record.class, name.to_s))
           authorize_ids(record, association, value)
         elsif (association = nested_association(record.class, name.to_s))
-          authorize_nested_params(record, association, value)
+          authorize_nested_params(record, association, value, attributes)
+        elsif (association = record.class.reflect_on_association(name)) && association.macro != :belongs_to
+          # Submitted as ids or attributes by Madmin's fields, but a custom field can cast to records
+          authorize_ids(record, association, Array(value).grep(::ActiveRecord::Base).filter_map(&:id))
         end
       end
     end
@@ -155,58 +176,112 @@ module Madmin
     def authorize_ids(record, association, value)
       klass = association.klass
       ids = Array(value).compact_blank.map(&:to_s)
-      current = record.persisted? ? record.public_send(association.name).to_a : []
+      current = record.persisted? ? Array(record.public_send(association.name)) : []
 
+      # The same record can be submitted twice, so what was linked to it before counts
+      current |= linked_to(record).grep(klass)
       removed = current.reject { |linked| ids.include?(linked.id.to_s) }
       added = klass.where(klass.primary_key => ids - current.map { |linked| linked.id.to_s }).to_a
 
       check_reach(removed + added)
-      added.each { |linked| authorize_link(linked) }
-      removed.each { |linked| authorize_removal(linked, association) }
+      added.each { |linked| authorize_link(linked, association) }
+      removed.each { |linked| authorize_link(linked, association, action: deletes_removed?(association) ? :destroy : :update) }
+      linked_to(record).concat(added)
     end
 
-    # Linking or unlinking a record needs it to be reachable. When it's a part
-    # of another record, that is changed too
-    def authorize_link(linked)
-      raise Madmin::NotAuthorized unless reachable?(linked)
-      authorize_change(:update, linked) if owners_of(linked).any?
+    # The records linked to this one so far in the request
+    def linked_to(record)
+      @linked ||= {}
+      @linked[record.persisted? ? [record.class.base_class, record.id] : record.object_id] ||= []
     end
 
-    def authorize_removal(linked, association)
-      authorize_link(linked)
-      authorize_change(:destroy, linked) if deletes_removed?(association)
-    end
-
-    # Removing from a has_many through only deletes the join record
-    def deletes_removed?(association)
-      [:has_many, :has_one].include?(association.macro) && !association.through_reflection? &&
-        [:destroy, :destroy_async, :delete, :delete_all].include?(association.options[:dependent])
-    end
-
-    def authorize_nested_params(record, association, value)
-      if association.collection?
-        # An indexed hash, a list, or one record's attributes, as Rails takes them
-        list = value.is_a?(Hash) ? [value, *value.values] : Array(value)
-        list = list.grep(Hash).select { |attributes| attributes.keys.any? { |name| name.to_s.end_with?("_ids", "_attributes") } }
-        return if list.empty?
-
-        saved = nested_records_by_id(record, association, list)
-        list.each { |attributes| authorize_params(saved[attributes["id"].to_s] || association.klass.new, attributes) }
-      elsif value.is_a?(Hash)
-        saved = record.public_send(association.name)
-        replaced = saved&.persisted? && value["id"].blank? && !record.class.nested_attributes_options[association.name][:update_only]
-
-        authorize_removal(saved, association) if replaced && association.macro == :has_one
-        nested = (replaced || saved.nil?) ? (association.klass.new unless association.polymorphic?) : saved
-        authorize_params(nested, value)
+    # Linking or unlinking writes the other record, unless there is a join record
+    def authorize_link(linked, association, action: :update)
+      if writes_linked?(association)
+        authorize_change(action, linked)
+      else
+        raise Madmin::NotAuthorized unless reachable?(linked) && owners_changeable?(linked)
       end
     end
 
-    def nested_records_by_id(record, association, list)
-      ids = list.filter_map { |attributes| attributes["id"].presence if attributes["id"].is_a?(String) || attributes["id"].is_a?(Integer) }
-      return {} if ids.empty? || record.new_record?
+    def writes_linked?(association)
+      [:has_many, :has_one].include?(association.macro) && !association.through_reflection?
+    end
 
-      record.association(association.name).scope.where(association.klass.primary_key => ids).index_by { |nested| nested.id.to_s }
+    def deletes_removed?(association)
+      writes_linked?(association) && [:destroy, :destroy_async, :delete, :delete_all].include?(association.options[:dependent])
+    end
+
+    def authorize_nested_params(record, association, value, siblings)
+      if association.collection?
+        # One record's attributes, an indexed hash or a list, as Rails takes them
+        list = value
+        list = list.key?("id") ? [list] : list.values if list.is_a?(Hash)
+        list = Array(list).grep(Hash)
+        saved = saved_records(association.klass, list.filter_map { |attributes| attributes["id"].presence })
+
+        list.each do |attributes|
+          authorize_nested_record(record, association, saved[nested_id(attributes["id"])], attributes)
+        end
+      elsif value.is_a?(Hash)
+        update_only = record.class.nested_attributes_options[association.name][:update_only]
+        saved = nested_candidates(record, association, siblings)
+
+        if value["id"].present? || update_only
+          saved.each { |nested| authorize_nested_record(record, association, nested, value) }
+        elsif association.macro == :has_one
+          saved.each { |nested| authorize_link(nested, association, action: deletes_removed?(association) ? :destroy : :update) }
+        end
+        authorize_nested_record(record, association, nil, value) if saved.empty? || !(value["id"].present? || update_only)
+      end
+    end
+
+    # Checks a nested record as it's saved now. The submitted attributes could
+    # change what a rule looks at
+    def authorize_nested_record(record, association, saved, attributes)
+      if saved
+        destroy = record.class.nested_attributes_options[association.name][:allow_destroy] && ActiveModel::Type::Boolean.new.cast(attributes["_destroy"])
+        authorize_saved_change(destroy ? :destroy : :update, saved)
+      end
+
+      saved ||= association.klass.new unless association.polymorphic?
+      authorize_params(saved, attributes)
+    end
+
+    # The saved records a nested has_one or belongs_to could change. Other
+    # params can link a different one before its attributes are assigned
+    def nested_candidates(record, association, siblings)
+      candidates = [record.public_send(association.name)]
+      candidates.concat(linked_to(record).grep(association.klass)) unless association.polymorphic?
+
+      if association.macro == :belongs_to
+        candidates << siblings[association.name.to_s]
+        if !association.polymorphic? && (key = siblings[association.foreign_key.to_s]).present?
+          candidates << association.klass.unscoped.find_by(association.association_primary_key => key)
+        end
+      end
+
+      candidates.grep(::ActiveRecord::Base).select(&:persisted?).uniq
+    end
+
+    # Found by id alone, since other params can link one before it's looked up
+    def saved_records(klass, ids)
+      return {} if ids.empty?
+
+      klass.unscoped.where(klass.primary_key => ids).index_by { |saved| nested_id(saved.id) }
+    end
+
+    def nested_id(id)
+      id.is_a?(Array) ? id.map(&:to_s) : id.to_s
+    end
+
+    def authorize_saved_change(action, record, reload: false)
+      @authorized_changes ||= Set.new
+      change = [action, record.class.base_class, record.id]
+      return if @authorized_changes.include?(change)
+
+      authorize_change(action, reload ? record.class.unscoped.find(record.id) : record)
+      @authorized_changes << change
     end
 
     # Checks the assigned but unsaved changes of the record and the records
@@ -222,13 +297,14 @@ module Madmin
       end
     end
 
+    # Saved records are checked before assigning. One that was missed is checked
+    # as it is in the database
     def authorize_nested_change(record)
       if record.new_record?
         raise Madmin::NotAuthorized unless authorized?(:create, record.class)
-      elsif record.marked_for_destruction?
-        authorize_change(:destroy, record)
       elsif record.changed_for_autosave?
-        authorize_change(:update, record)
+        action = record.marked_for_destruction? ? :destroy : :update
+        authorize_saved_change(action, record, reload: true)
       end
     end
 
@@ -253,13 +329,13 @@ module Madmin
       end
 
       # Its new owner changes too
-      raise Madmin::NotAuthorized if changed.any? && owners_of(record).any? && !changeable?(record.new_record? ? :create : :update, record)
+      raise Madmin::NotAuthorized if changed.any? && (!owners_changeable?(record) || owner_readonly?(record))
     end
 
     # Looks up the records linked from a page of records together, so their
     # links don't take a query each
     def prepare_links(records)
-      preload_owners(records)
+      preload_owners(records.to_a)
 
       fields = resource.attributes.values.filter_map(&:field).select do |field|
         field.visible?(:index) && [Madmin::Fields::BelongsTo, Madmin::Fields::HasOne, Madmin::Fields::Polymorphic].any? { |type| field.is_a?(type) }
@@ -267,16 +343,22 @@ module Madmin
       check_reach(records.flat_map { |record| owners_of(record) + fields.map { |field| field.value(record) } })
     end
 
+    # Loads the owners of all the records together, one step up at a time
     def preload_owners(records)
-      associations = case resource.model.try(:base_class)&.name
-      when "ActiveStorage::Attachment", "ActionText::RichText" then :record
-      when "ActiveStorage::Blob" then {attachments: :record}
-      when "ActiveStorage::VariantRecord" then {blob: {attachments: :record}}
-      end
-      return unless associations
+      seen = Set.new.compare_by_identity
 
-      ::ActiveRecord::Associations::Preloader.new(records: records.to_a, associations: associations).call
-    rescue NameError # An owner's class doesn't exist anymore
+      while (records = records.grep(::ActiveRecord::Base).select { |record| seen.add?(record) }).any?
+        records.group_by { |record| record.class.base_class.name }.each do |name, parts|
+          associations = case name
+          when "ActiveStorage::Attachment", "ActionText::RichText" then :record
+          when "ActiveStorage::Blob" then {attachments: :record}
+          when "ActiveStorage::VariantRecord" then :blob
+          end
+          ::ActiveRecord::Associations::Preloader.new(records: parts, associations: associations).call if associations
+        rescue NameError # An owner's class doesn't exist anymore
+        end
+        records = records.flat_map { |record| direct_owners(record) }
+      end
     end
   end
 end

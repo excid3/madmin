@@ -234,9 +234,7 @@ module Madmin
       raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
 
       # An attachment is a part of its record, so changing it is changing the record
-      if [:update, :destroy].include?(action) && !owners_of(@record).all? { |owner| authorized?(:update, owner) && reachable?(owner) }
-        raise Madmin::NotAuthorized
-      end
+      raise Madmin::NotAuthorized if [:update, :destroy].include?(action) && !owners_changeable?(@record)
     end
 
     def enforce_readonly
