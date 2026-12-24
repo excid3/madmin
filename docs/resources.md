@@ -19,3 +19,5 @@ Each attribute supports visibility options to control where it appears:
 | `edit`        | Show on the edit form                  |
 | `label`       | Custom label for the attribute         |
 | `description` | Help text displayed with the attribute |
+
+Attributes hidden from the new or edit form can't be saved from it either. For example, `edit: false` lets an attribute be set when creating a record but not changed afterwards.
