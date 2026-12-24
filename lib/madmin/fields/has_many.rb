@@ -20,12 +20,15 @@ module Madmin
       end
 
       def links_allowed?(record, value, &accessible)
-        association = model.reflect_on_association(attribute_name)
-        column = association.klass.primary_key
-        ids = Array(value).compact_blank
+        klass = model.reflect_on_association(attribute_name).klass
 
-        reachable?(association.klass.all, column, ids, &accessible) ||
-          reachable?(association.klass.all, column, ids.map(&:to_s) - record.public_send(param_name).map(&:to_s), &accessible)
+        # Removing a record from a has_many changes or deletes it, so both the
+        # added and the removed ones count
+        reachable?(klass.all, klass.primary_key, accessible) do
+          submitted = Array(value).compact_blank.map(&:to_s)
+          current = record.public_send(param_name).map(&:to_s)
+          (submitted - current) + (current - submitted)
+        end
       end
 
       def index_path(format: :json)

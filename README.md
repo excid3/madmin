@@ -73,7 +73,23 @@ class AuditLogResource < Madmin::Resource
 end
 ```
 
-The new, edit, and delete links are hidden for read-only resources, and any write actions redirect back to the referring page. An attachment belongs to its record, so writes to it are refused when either resource is read-only.
+The new, edit, and delete links are hidden for read-only resources, and the built-in create, update, delete and bulk delete actions redirect back to the referring page. An attachment belongs to its record, so these are refused for it when either resource is read-only.
+
+Actions you add yourself still run, so a read-only resource can offer the few that make sense. For example, admins might not edit users, but still resend their confirmation email:
+
+```ruby
+class UserResource < Madmin::Resource
+  def self.readonly?
+    true
+  end
+
+  member_action do |record|
+    button_to "Resend confirmation", main_app.resend_confirmation_madmin_user_path(record), class: "btn btn-secondary"
+  end
+end
+```
+
+This goes for [member actions](#member-actions), [collection actions](#collection-actions) and your own [bulk actions](#bulk-actions). Leave out the ones that shouldn't run.
 
 ### Large Tables
 
@@ -374,7 +390,7 @@ class PostResource < Madmin::Resource
 end
 ```
 
-`readonly?` turns off bulk delete. Your own bulk actions still run on a read-only resource, like `member_action` buttons do, so leave them out or refuse them with `authorized?` there.
+[`readonly?`](#read-only-resources) turns off bulk delete, but not the bulk actions you add.
 
 Models with a composite primary key don't get bulk actions. Resources for models without a database table have to override `bulk_ids` and `run_bulk_action` in their controller.
 

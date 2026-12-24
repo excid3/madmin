@@ -140,6 +140,37 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "moving or creating an attachment needs permission to update its new record" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    attachment = @user.avatar.attachment
+    other_user = @other_user
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {record: {value: other_user.to_global_id}}}
+      assert_response :forbidden
+      assert_equal @user, attachment.reload.record
+
+      assert_no_difference "ActiveStorage::Attachment.count" do
+        post madmin_active_storage_attachments_path, params: {attachment: {name: "avatar", blob_id: attachment.blob_id, record: {value: other_user.to_global_id}}}
+        assert_response :forbidden
+      end
+    end
+  end
+
+  test "ids and cancel aren't links to pages that are refused" do
+    with_authorized(self.class.except(:show)) do
+      get madmin_posts_path
+      assert_select "a[href=?]", madmin_post_path(@post), text: @post.id.to_s, count: 0
+      get edit_madmin_post_path(@post)
+      assert_select "a", text: "Cancel", count: 0
+    end
+
+    with_authorized(self.class.except(:index)) do
+      get new_madmin_post_path
+      assert_select "a", text: "Cancel", count: 0
+    end
+  end
+
   # accessible_records
 
   # Only the first user's posts, and only the first user
@@ -226,6 +257,58 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
       patch madmin_habtm_path(habtm), params: {habtm: {user_ids: ["", @user.id]}}
       assert_equal [@user], habtm.reload.users
     end
+  end
+
+  test "refuses to take another record out of a has_many" do
+    comment = Comment.create!(body: "Hi", user: @other_user, commentable: @post)
+    nobodys = ->(records) { (records.klass == Comment) ? records.none : records }
+
+    with_accessible_records(nobodys) do
+      patch madmin_post_path(@post), params: {post: {comment_ids: [""]}}
+      assert_response :unprocessable_entity
+
+      patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, comment_ids: [""]}}}}
+      assert_response :unprocessable_entity
+    end
+
+    assert Comment.exists?(comment.id)
+  end
+
+  test "a refused save changes nothing" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @post)
+
+    with_accessible_records(only_mine) do
+      patch madmin_post_path(@post), params: {post: {user_id: @other_user.id, comment_ids: [""]}}
+      assert_response :unprocessable_entity
+    end
+
+    patch madmin_post_path(@post), params: {post: {title: "", comment_ids: [""]}}
+    assert_response :unprocessable_entity
+    assert Comment.exists?(comment.id)
+  end
+
+  test "attachments of other records can't be changed" do
+    @other_user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+
+    with_accessible_records(only_mine) do
+      delete madmin_active_storage_attachment_path(@other_user.avatar.attachment)
+      assert_response :forbidden
+    end
+    assert @other_user.reload.avatar.attached?
+  end
+
+  test "a polymorphic select keeps the current record and narrows arrays" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @other_post)
+    field = CommentResource.get_attribute(:commentable).field
+    mine = only_mine
+    third_post = Post.create!(title: "Third", user: @other_user)
+
+    assert_equal [@other_post, @post], field.options_for_select(comment) { |records| mine.call(records) }
+
+    array_field = Madmin::Fields::Polymorphic.new(attribute_name: :commentable, model: Comment, resource: CommentResource,
+      options: ActiveSupport::OrderedOptions.new.merge(collection: -> { [third_post, @post, @user, @other_user] }))
+    assert_equal [@other_post, @post, @user], array_field.options_for_select(comment) { |records| mine.call(records) }
+    assert_equal [third_post, @post, @user, @other_user], array_field.options_for_select(Comment.new) { |records| records }
   end
 
   test "keeps links the record already has" do

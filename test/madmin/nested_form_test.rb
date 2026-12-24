@@ -19,6 +19,14 @@ class NestedHasManyTest < ActiveSupport::TestCase
     assert field.to_param.values.flatten.include?(:body)
   end
 
+  test "skips params that are hashes or named differently from the attribute" do
+    posts = UserResource.attributes[:posts].field.to_param[:posts_attributes]
+    assert_not posts.any? { |param| param.is_a?(Hash) && param.key?(:attachments) }
+    assert posts.any? { |param| param.is_a?(Hash) && param.key?(:comment_ids) }
+
+    assert_not_includes UserResource.attributes[:profile].field.to_param[:profile_attributes], "user_id"
+  end
+
   test "whitelists unskipped and required params" do
     field = UserResource.attributes[:posts].field
     expected_params = [:title, :metadata, :body, :image, "user_id", "_destroy", "id"]

@@ -35,7 +35,9 @@ namespace :madmin do
     resources :blobs
   end
   namespace :active_storage do
-    resources :attachments
+    resources :attachments do
+      delete :bulk_destroy, on: :collection
+    end
   end
   namespace :action_mailbox do
     resources :inbound_emails

@@ -182,6 +182,41 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     assert_not posts(:two).reload.published?
   end
 
+  test "deleting attachments needs their record to be updatable and in reach" do
+    user = users(:one)
+    user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    request = -> { delete bulk_destroy_madmin_active_storage_attachments_path, params: {ids: [user.avatar.attachment.id]} }
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(User)) }) { request.call }
+    assert_equal "1 record could not be deleted", flash[:alert]
+
+    with_accessible_records(->(records) { (records.klass == User) ? records.none : records }) { request.call }
+    assert_equal "1 record could not be deleted", flash[:alert]
+    assert user.reload.avatar.attached?
+
+    request.call
+    assert_equal "Deleted 1 record", flash[:notice]
+  end
+
+  test "attachments whose record is gone are still listed" do
+    user = users(:one)
+    user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    user.avatar.attachment.update_column(:record_id, 0)
+
+    get madmin_active_storage_attachments_path
+    assert_select "td.bulk-select", 1
+  end
+
+  test "custom bulk actions still run on readonly resources" do
+    with_readonly(PostResource) do
+      get madmin_posts_path
+      assert_select "button[formaction=?]", bulk_publish_madmin_posts_path
+
+      patch bulk_publish_madmin_posts_path, params: {ids: [posts(:one).id]}
+      assert posts(:one).reload.published?
+    end
+  end
+
   test "hides actions refused for every record on the page" do
     with_authorized(->(action, record) { action != :destroy }) do
       get madmin_posts_path

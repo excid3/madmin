@@ -129,8 +129,8 @@ module Madmin
     helper_method :available_bulk_actions
 
     def bulk_allowed?(name, record)
-      return false if name == :destroy && resource.readonly_for?(record)
-      allowed?(name, record)
+      return false if name == :destroy && (resource.readonly_for?(record) || !attachment_owner_allowed?(record))
+      authorized?(name, record)
     end
 
     def destroy_failed(message)
@@ -143,17 +143,17 @@ module Madmin
 
     def set_record
       record = resource.model_find(params[:id])
-      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless accessible?(record)
+      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless accessible?(record, resource.model)
       @record = record
     end
 
     # Records without a table are never narrowed, like in `scoped_resources`
-    def accessible?(record)
+    def accessible?(record, model = record.class)
       return true unless record.is_a?(::ActiveRecord::Base)
 
-      records = resource.model.unscoped
+      records = model.unscoped
       accessible = accessible_records(records)
-      accessible.equal?(records) || accessible.exists?(resource.model.primary_key => [record.id])
+      accessible.equal?(records) || accessible.exists?(model.primary_key => [record.id])
     end
 
     def resource
@@ -187,11 +187,17 @@ module Madmin
     end
 
     def resource_params
-      cast_fields params.require(resource.param_key).permit(*resource.permitted_params)
+      cast_fields params.require(resource.param_key).permit(*resource.permitted_params_for(form_action))
     end
 
     def new_resource_params
-      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params)
+      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params_for(form_action))
+    end
+
+    # The action whose form decides which params are permitted. Custom actions
+    # have no visibility option of their own, so they use the `form` option
+    def form_action
+      %w[new create edit update].include?(action_name) ? action_name.to_sym : :form
     end
 
     # Lets each field convert its submitted value, such as parsing JSON
@@ -202,10 +208,23 @@ module Madmin
       end
     end
 
-    # Assigns the attributes and saves, unless a field doesn't accept its value
+    # Assigns the attributes and saves, unless a field doesn't accept its value.
+    # Assigning a has_many writes right away, so that is undone when not saving
     def save_record(attributes)
+      return assign_and_save(attributes) unless @record.is_a?(::ActiveRecord::Base)
+
+      saved = false
+      @record.class.transaction(requires_new: true) do
+        saved = assign_and_save(attributes)
+        raise ActiveRecord::Rollback unless saved
+      end
+      saved
+    end
+
+    def assign_and_save(attributes)
       unreachable = unreachable_links(@record, attributes)
       @record.assign_attributes(attributes.except(*unreachable.map(&:param_name)))
+      authorize_attachment_owner
 
       rejected = attributes.select { |name, value| field_for(name)&.accepts?(value) == false }.keys
       rejected |= unreachable.map(&:attribute_name)
@@ -243,15 +262,21 @@ module Madmin
     def enforce_authorization
       # Bulk actions work on the index's records, and ask about each one as they run
       action = bulk_action ? :index : {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
-      raise Madmin::NotAuthorized unless allowed?(action, @record || resource.model)
+      raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
+      authorize_attachment_owner if [:update, :destroy].include?(action)
     end
 
-    def allowed?(action, record)
-      return false unless authorized?(action, record)
+    # Asked again once attributes are assigned, for the new owner
+    def authorize_attachment_owner
+      raise Madmin::NotAuthorized unless attachment_owner_allowed?(@record)
+    end
 
-      # An attachment belongs to its record, so changing it is changing the record
-      return true unless record.is_a?(::ActiveStorage::Attachment) && [:update, :destroy].include?(action)
-      authorized?(:update, record.record)
+    # An attachment belongs to its record, so changing it is changing the record
+    def attachment_owner_allowed?(attachment)
+      return true unless defined?(::ActiveStorage::Attachment) && attachment.is_a?(::ActiveStorage::Attachment)
+
+      owner = attachment.record
+      owner.nil? || (authorized?(:update, owner) && accessible?(owner))
     end
 
     def enforce_readonly
