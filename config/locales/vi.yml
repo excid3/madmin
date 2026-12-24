@@ -115,3 +115,7 @@ vi:
           "false": "sai"
         array:
           includes: "chứa"
+        select:
+          eq: "bằng"
+          blank: "trống"
+          present: "không trống"

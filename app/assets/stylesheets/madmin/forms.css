@@ -212,6 +212,7 @@ select:not([multiple]) {
   color: var(--text-color);
   inset: auto;
   margin: 0;
+  overflow: visible; /* So the popover doesn't clip a combobox's options */
   padding: 1rem;
   right: 1rem;
   top: 4.5rem;
@@ -267,7 +268,7 @@ select:not([multiple]) {
   @media (max-width: 767px) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
 
-    input {
+    [data-filter-value] {
       grid-column: 1 / 3;
     }
 

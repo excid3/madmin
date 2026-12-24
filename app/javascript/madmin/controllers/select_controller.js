@@ -127,6 +127,8 @@ export default class extends Controller {
     if (!option) {
       option = new Option(name, value)
       this.element.add(option)
+    } else if (value !== "") {
+      option.text = name // The page may only have had the id to label it with
     }
     option.selected = true
     this.changed()
@@ -164,6 +166,7 @@ export default class extends Controller {
     this.input.className = "combobox-input"
     this.input.autocomplete = "off"
     this.input.setAttribute("role", "combobox")
+    if (this.element.ariaLabel) this.input.ariaLabel = this.element.ariaLabel
     this.input.setAttribute("aria-autocomplete", "list")
     this.input.setAttribute("aria-expanded", "false")
     this.input.addEventListener("focus", () => this.focus())

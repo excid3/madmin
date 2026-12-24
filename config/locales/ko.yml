@@ -114,3 +114,7 @@ ko:
           "false": "거짓"
         array:
           includes: "포함"
+        select:
+          eq: "일치"
+          blank: "비어 있음"
+          present: "비어 있지 않음"

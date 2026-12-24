@@ -104,7 +104,7 @@ class FiltersTest < ActionDispatch::IntegrationTest
     # The popover shows the active filters as rows
     assert_select "#filters .filter-rows [data-filter-row]", count: 2
     assert_select "#filters .filter-rows input[name='filters[][value]'][value=Chr]"
-    assert_select "#filters .filter-rows input[name='filters[][value]'][hidden]", count: 1
+    assert_select "#filters .filter-rows [data-filter-value][hidden]", count: 1
   end
 
   test "sort, scope and search keep the filters" do
@@ -166,6 +166,107 @@ class FiltersTest < ActionDispatch::IntegrationTest
     assert_select ".scopes a.active[href=?]", madmin_posts_path(q: "My", scope: "recent", sort: "id", direction: "desc")
   end
 
+  test "enum filters" do
+    draft = Post.create!(title: "Draft", user: @chris, state: :draft)
+    published = Post.create!(title: "Published", user: @chris, state: :published)
+    stateless = posts(:one, :two)
+
+    assert_posts_filtered [draft], column: "state", operator: "eq", value: "draft"
+    assert_select ".filter-chip", text: /State\s+is\s+draft/
+    assert_select ".filter-rows select[name='filters[][value]'] option[selected][value=draft]"
+
+    assert_posts_filtered stateless, column: "state", operator: "blank"
+    assert_posts_filtered [draft, published], column: "state", operator: "present"
+    assert_posts_filtered [draft, published, *stateless], column: "state", operator: "eq", value: "unknown"
+  end
+
+  test "belongs_to filters" do
+    chris_post = Post.create!(title: "By Chris", user: @chris)
+    other_post = Post.create!(title: "By other", user: @other)
+    authorless = posts(:one, :two)
+
+    assert_posts_filtered [chris_post], column: "user", operator: "eq", value: @chris.id.to_s
+    assert_select ".filter-chip", text: /User\s+is\s+Chris Oliver/
+    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']", text: "Chris Oliver"
+
+    assert_posts_filtered authorless, column: "user", operator: "blank"
+    assert_posts_filtered [chris_post, other_post], column: "user", operator: "present"
+    assert_posts_filtered [], column: "user", operator: "eq", value: "0"
+
+    # Kept for a missing record, so applying another filter doesn't drop this one
+    assert_select ".filter-rows select[name='filters[][value]'] option[selected][value='0']"
+  end
+
+  test "belongs_to filters only name records from a narrowed relation" do
+    field = PostResource.get_attribute(:user).field
+    id = @chris.id.to_s
+
+    assert_equal [[id, id]], field.filter_options(id)
+    assert_equal [["Chris Oliver", id]], field.filter_options(id) { |users| users.where(admin: true) }
+    assert_equal [[id, id]], field.filter_options(id) { |users| users.where(admin: false) }
+    assert_empty field.filter_options("")
+  end
+
+  test "select filters on a string column count an empty string as empty" do
+    choices = Class.new(Madmin::Field) do
+      def self.filter_type = :select
+
+      def filter_options(value) = [["ABC", "abc"]]
+    end
+    resource = Class.new(Madmin::Resource) do
+      model User
+      attribute :token, field: choices
+    end
+    @chris.update!(token: "abc")
+    @other.update!(token: "")
+
+    blank, present = Madmin::Filter.from_params(resource, [{column: "token", operator: "blank"}, {column: "token", operator: "present"}])
+    assert_equal [@other], blank.apply(User.all).to_a
+    assert_equal [@chris], present.apply(User.all).to_a
+  end
+
+  test "select filters on a boolean column accept false" do
+    yes_no = Class.new(Madmin::Field) do
+      def self.filter_type = :select
+
+      def filter_options(value) = [["Yes", true], ["No", false]]
+    end
+    resource = Class.new(Madmin::Resource) do
+      model User
+      attribute :admin, field: yes_no
+    end
+
+    filters = Madmin::Filter.from_params(resource, [{column: "admin", operator: "eq", value: "false"}])
+    assert_equal [@other], filters.sole.apply(User.all).to_a
+    assert_empty Madmin::Filter.from_params(resource, [{column: "admin", operator: "eq", value: "maybe"}])
+  end
+
+  test "each filterable column has a template for its value" do
+    get madmin_posts_path
+    templates = css_select("#filters template[data-filters-target=value]").map { |template| template["data-column"] }
+    assert_equal css_select("#filters .filter-rows select[name='filters[][column]'] option").map { |option| option["value"] }, templates
+    assert_select "#filters template[data-column=state] option", text: "archived"
+    assert_select "#filters template[data-column=user] select[data-controller=select]"
+    assert_select "#filters template[data-column=created_at] input[type=datetime-local]"
+  end
+
+  test "polymorphic associations and ones without an index page can't be filtered" do
+    get madmin_comments_path
+    assert_select "#filters select[name='filters[][column]'] option[value=user]"
+    assert_select "#filters select[name='filters[][column]'] option[value=commentable]", count: 0
+
+    # The path helper still exists for the other actions
+    UserResource.define_singleton_method(:route?) { |action| action != :index && super(action) }
+    refute PostResource.get_attribute(:user).field.filter_type
+    UserResource.singleton_class.remove_method(:route?)
+
+    # The index is routed under another name, like `resources :users, as: :members`
+    UserResource.define_singleton_method(:index_path) { |*| raise Madmin::MissingRoute }
+    refute PostResource.get_attribute(:user).field.filter_type
+  ensure
+    [:route?, :index_path].each { |name| UserResource.singleton_class.remove_method(name) if UserResource.singleton_methods(false).include?(name) }
+  end
+
   test "filter: false hides a column" do
     get madmin_posts_path
     assert_select "#filters select[name='filters[][column]'] option[value=created_at]"
@@ -179,6 +280,17 @@ class FiltersTest < ActionDispatch::IntegrationTest
     get madmin_users_path(filters: filters)
     assert_response :success
     assert_equal expected.map(&:id).sort, listed_ids.sort, "filters: #{filters}"
+  end
+
+  def assert_posts_filtered(expected, filter)
+    get madmin_posts_path(filters: [{value: ""}.merge(filter)])
+    assert_response :success
+    assert_equal expected.map(&:title).sort, listed_titles.sort
+  end
+
+  # Posts have friendly ids, so their links end with the title
+  def listed_titles
+    css_select("tbody td.actions a:first-child").map { |link| CGI.unescapeURIComponent(link["href"].split("/").last) }
   end
 
   def listed_ids

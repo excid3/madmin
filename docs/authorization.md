@@ -88,6 +88,7 @@ Some things aren't limited, so check these if you rely on them:
 - Attributes with a setter of their own that saves something right away, before the record is saved.
 - A custom field whose `cast` changes a record and returns it for a `has_one`.
 - `update_only` nested attributes on a `belongs_to`, when the same request can also change or clear its foreign key.
+- Searching an association with `searchable:` matches the linked records' columns whether or not the user can reach them, so only list columns that are fine to reveal.
 - Items you add to `Madmin.menu` yourself are always shown.
 
 ## Using Pundit

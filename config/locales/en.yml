@@ -115,3 +115,7 @@ en:
           "false": "is false"
         array:
           includes: "includes"
+        select:
+          eq: "is"
+          blank: "is empty"
+          present: "is not empty"

@@ -43,6 +43,11 @@ class CsvExportTest < ActionDispatch::IntegrationTest
     assert_equal ["Beta", "Alpha"], export(madmin_posts_path(format: :csv, sort: "title", direction: "desc"))["Title"]
   end
 
+  test "follows association filters" do
+    rows = export madmin_posts_path(format: :csv, filters: [{column: "user", operator: "eq", value: @other_user.id}])
+    assert_equal ["Alpha"], rows["Title"]
+  end
+
   test "exports every page" do
     titles = Array.new(30) { |i| format("Post %02d", i) }
     titles.shuffle(random: Random.new(1)).each { |title| Post.create!(title: title, user: @user) }

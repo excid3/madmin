@@ -67,6 +67,30 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     assert_not @post.published?
   end
 
+  test "filters only name records the user can reach" do
+    reachable = @user
+    with_accessible_records(->(records) { (records.klass == User) ? records.where(id: reachable.id) : records }) do
+      get madmin_posts_path(filters: [{column: "user", operator: "eq", value: @user.id}])
+      assert_select ".filter-chip", text: /Chris Oliver/
+
+      get madmin_posts_path(filters: [{column: "user", operator: "eq", value: @other_user.id}])
+      assert_select ".filter-chip", text: /User\s+is\s+#{@other_user.id}/
+      assert_select "#filters option[selected][value='#{@other_user.id}']", text: @other_user.id.to_s
+    end
+  end
+
+  test "associations with a refused index aren't offered as filters" do
+    with_authorized(->(action, record) { [action, record] != [:index, User] }) do
+      get madmin_posts_path
+      assert_select "#filters option[value=state]"
+      assert_select "#filters option[value=user]", count: 0
+
+      # An active one, from a shared link, stays in the form
+      get madmin_posts_path(filters: [{column: "user", operator: "eq", value: @user.id}])
+      assert_select "#filters .filter-rows option[selected][value=user]"
+    end
+  end
+
   test "refuses JSON requests without a page" do
     with_authorized(self.class.except(:index)) do
       get madmin_posts_path(format: :json)

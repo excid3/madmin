@@ -115,3 +115,7 @@ ja:
           "false": "が偽"
         array:
           includes: "が次を含む"
+        select:
+          eq: "が次と等しい"
+          blank: "が空"
+          present: "が空でない"

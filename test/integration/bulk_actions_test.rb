@@ -37,6 +37,16 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     assert_redirected_to "http://www.example.com/madmin/posts?account=5&host=example.org"
   end
 
+  test "selecting everything follows association filters" do
+    mine, other = posts(:one), Post.create!(title: "Other", user: User.create!(first_name: "Other", last_name: "User", password: "password"))
+    Post.update_all(state: :draft)
+
+    patch bulk_publish_madmin_posts_path, params: {bulk_all: "1", filters: [{column: "user", operator: "eq", value: other.user_id}]}
+
+    assert_predicate other.reload, :published?
+    assert_predicate mine.reload, :draft?
+  end
+
   test "counts records marked readonly and carries on" do
     readonly = posts(:one)
     Post.after_find { readonly! if id == readonly.id }
