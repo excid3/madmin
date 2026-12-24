@@ -42,6 +42,9 @@ el:
     missing_resource:
       message: "Λείπει: %{resource}"
       create_hint: "Δημιουργήστε το εκτελώντας:"
+    not_authorized:
+      title: "Δεν επιτρέπεται"
+      message: "Δεν έχετε δικαίωμα για αυτή την ενέργεια."
     pagination:
       label: Σελιδοποίηση
       previous: Προηγούμενη

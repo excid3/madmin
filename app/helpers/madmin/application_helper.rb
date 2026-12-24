@@ -5,8 +5,11 @@ module Madmin
     include Rails.application.routes.url_helpers
 
     # Links to the record's page in its resource. Renders the name without a
-    # link when the resource's show route isn't drawn.
+    # link when the user isn't authorized to see it or the resource's show
+    # route isn't drawn.
     def link_to_record(resource, record, **options)
+      return resource.display_name(record) unless authorized?(:show, record)
+
       link_to resource.display_name(record), resource.show_path(record), **options
     rescue Madmin::MissingRoute
       resource.display_name(record)

@@ -16,6 +16,13 @@ class MenuTest < ActiveSupport::TestCase
     end
   end
 
+  test "resources can be left out of a render" do
+    labels = []
+    Madmin::Menu.new.render(visible: ->(resource) { resource != UserResource }) { |item| labels << item.label }
+    assert_includes labels, "Posts"
+    assert_not_includes labels, "Users"
+  end
+
   test "items nest under their parent" do
     menu = Madmin::Menu.new
     menu.add label: "Settings", position: 1

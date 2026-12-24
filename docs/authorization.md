@@ -1,0 +1,114 @@
+# Authorizing Users
+
+[Authentication](authentication.md) decides who can open Madmin. Authorization decides what each of those users can do. By default they can do everything.
+
+Override two methods in `app/controllers/madmin/application_controller.rb`. No gem is needed:
+
+```ruby
+module Madmin
+  class ApplicationController < Madmin::BaseController
+    before_action :authenticate_admin_user
+
+    private
+
+    # What the user can do
+    def authorized?(action, record)
+      Current.user.admin? || [:index, :show].include?(action)
+    end
+
+    # Which records the user can reach
+    def accessible_records(records)
+      return records if Current.user.admin?
+
+      records.klass.column_names.include?("account_id") ? records.where(account_id: Current.user.account_id) : records.none
+    end
+  end
+end
+```
+
+Keep them in `Madmin::ApplicationController` rather than one resource's controller. The menu and the links between records are drawn on every page, and ask the controller of the page they're on.
+
+## `authorized?(action, record)`
+
+| Action | Asked for | `record` |
+| --- | --- | --- |
+| `:index` | The index page and the menu | The model class |
+| `:show` | The show page and links to it | The record |
+| `:create` | The new form and creating | The model class |
+| `:update` | The edit form and updating | The record |
+| `:destroy` | Deleting | The record |
+| Any other name, like `:publish` | A custom action in the resource's controller | The record, or the model class when there isn't one |
+
+To make a rule for one model that covers both, compare the class: `(record.is_a?(Class) ? record : record.class) == Post`.
+
+Links and buttons for refused actions are hidden, and requests for them get a 403 page. Saving a record goes to its show page, so allow `:show` along with `:create` and `:update`.
+
+`authorized?` is also a helper, so your own buttons can use it:
+
+```ruby
+class PostResource < Madmin::Resource
+  member_action do |record|
+    button_to "Publish", main_app.publish_madmin_post_path(record), method: :patch if authorized?(:publish, record)
+  end
+end
+```
+
+An attachment belongs to its record, so removing it needs `:destroy` on the attachment and `:update` on the record.
+
+`readonly?` on a resource still applies to everyone, whatever `authorized?` returns.
+
+## `accessible_records(records)`
+
+Receives an ActiveRecord relation and returns it narrowed to what the user can reach. `records.klass` is the model. Return `records` itself for no limit, which also skips the extra checks.
+
+- Index pages, search, filters and scopes only find these records.
+- Opening, changing or deleting any other record responds with 404.
+- `belongs_to` and polymorphic selects only offer these records, and a form that links to any other is refused. Links a record already has are kept.
+
+Records are still named where a record the user can reach links to them, so a post shows its author's name either way.
+
+Some things aren't limited, so check these if you rely on them:
+
+- A foreign key shown as a plain attribute, like `attribute :user_id`, accepts any value. Use the association, `attribute :user`.
+- Records edited in [nested forms](../README.md#nested-forms) follow the permissions of the parent record.
+- Resources for models without a table never reach `accessible_records`. Limit those in `scoped_resources` and `authorized?`.
+- A controller that overrides `scoped_resources` without calling `super` has to call `accessible_records` itself.
+- Items you add to `Madmin.menu` yourself are always shown.
+
+## Using Pundit
+
+```ruby
+module Madmin
+  class ApplicationController < Madmin::BaseController
+    include Pundit::Authorization
+
+    private
+
+    def authorized?(action, record)
+      policy(record).public_send(:"#{action}?")
+    end
+
+    def accessible_records(records)
+      policy_scope(records)
+    end
+  end
+end
+```
+
+Every model with a resource then needs a policy, including Active Storage and Action Text models.
+
+## Customizing the refusal
+
+Refused requests raise `Madmin::NotAuthorized`. Handle it yourself to do something else:
+
+```ruby
+module Madmin
+  class ApplicationController < Madmin::BaseController
+    rescue_from Madmin::NotAuthorized do
+      redirect_to main_app.root_path, alert: "Not authorized."
+    end
+  end
+end
+```
+
+Raise it in your own actions to refuse something halfway through. To change only the page, create `app/views/madmin/application/not_authorized.html.erb`.

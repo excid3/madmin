@@ -22,7 +22,7 @@
       <%= instance_exec(&action) %>
     <% end %>
 
-    <% unless resource.readonly? %>
+    <% if !resource.readonly? && authorized?(:create, resource.model) %>
       <%= link_to resource.new_path, class: "btn btn-secondary" do %>
         <%= t("madmin.actions.new") %> <%= tag.span resource.friendly_name, class: "hidden md:inline-block" %>
       <% end %>
@@ -66,8 +66,8 @@
           <% end %>
 
           <td class="actions">
-            <%= link_to t("madmin.actions.view"), resource.show_path(record), class: "btn btn-secondary" %>
-            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" unless resource.readonly? %>
+            <%= link_to t("madmin.actions.view"), resource.show_path(record), class: "btn btn-secondary" if authorized?(:show, record) %>
+            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" if !resource.readonly? && authorized?(:update, record) %>
 
             <% resource.collection_member_actions.each do |action| %>
               <%= instance_exec(record, &action) %>

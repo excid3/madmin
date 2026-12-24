@@ -42,6 +42,9 @@ ja:
     missing_resource:
       message: "%{resource} が見つかりません。"
       create_hint: "次のコマンドを実行して作成してください："
+    not_authorized:
+      title: "権限がありません"
+      message: "この操作を行う権限がありません。"
     pagination:
       label: ページ送り
       previous: 前へ

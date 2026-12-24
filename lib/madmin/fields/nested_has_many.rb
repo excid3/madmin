@@ -3,6 +3,8 @@
 module Madmin
   module Fields
     class NestedHasMany < HasMany
+      include NestedLinks
+
       DEFAULT_ATTRIBUTES = %w[_destroy id].freeze
       def nested_attributes
         resource.attributes.except(*skipped_fields)

@@ -19,6 +19,15 @@ module Madmin
         {"#{attribute_name.to_s.singularize}_ids": []}
       end
 
+      def links_allowed?(record, value, &accessible)
+        association = model.reflect_on_association(attribute_name)
+        column = association.klass.primary_key
+        ids = Array(value).compact_blank
+
+        reachable?(association.klass.all, column, ids, &accessible) ||
+          reachable?(association.klass.all, column, ids.map(&:to_s) - record.public_send(param_name).map(&:to_s), &accessible)
+      end
+
       def index_path(format: :json)
         associated_resource&.index_path(format: format)
       rescue MissingRoute

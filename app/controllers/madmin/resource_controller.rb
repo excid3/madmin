@@ -5,6 +5,7 @@ module Madmin
     include SortHelper
 
     before_action :set_record, except: [:index, :new, :create]
+    before_action :enforce_authorization
     before_action :enforce_readonly, only: [:new, :create, :edit, :update, :destroy]
 
     # Assign current_user for paper_trail gem
@@ -25,7 +26,9 @@ module Madmin
     end
 
     def new
-      @record = resource.model.new(new_resource_params)
+      attributes = new_resource_params
+      attributes = attributes.except(*unreachable_links(resource.model.new, attributes).map(&:param_name))
+      @record = resource.model.new(attributes)
     end
 
     def create
@@ -69,7 +72,18 @@ module Madmin
     end
 
     def set_record
-      @record = resource.model_find(params[:id])
+      record = resource.model_find(params[:id])
+      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless accessible?(record)
+      @record = record
+    end
+
+    # Records without a table are never narrowed, like in `scoped_resources`
+    def accessible?(record)
+      return true unless record.is_a?(::ActiveRecord::Base)
+
+      records = resource.model.unscoped
+      accessible = accessible_records(records)
+      accessible.equal?(records) || accessible.exists?(resource.model.primary_key => [record.id])
     end
 
     def resource
@@ -83,6 +97,7 @@ module Madmin
 
     def scoped_resources
       resources = resource.model.send(valid_scope)
+      resources = accessible_records(resources) if resources.respond_to?(:table_name)
       resources = Madmin::Search.new(resources, resource, search_term, filters).run
 
       return resources if sort_column.blank?
@@ -119,9 +134,11 @@ module Madmin
 
     # Assigns the attributes and saves, unless a field doesn't accept its value
     def save_record(attributes)
-      @record.assign_attributes(attributes)
+      unreachable = unreachable_links(@record, attributes)
+      @record.assign_attributes(attributes.except(*unreachable.map(&:param_name)))
 
       rejected = attributes.select { |name, value| field_for(name)&.accepts?(value) == false }.keys
+      rejected |= unreachable.map(&:attribute_name)
 
       if rejected.any?
         @record.validate
@@ -129,6 +146,13 @@ module Madmin
         false
       else
         @record.save
+      end
+    end
+
+    # Fields whose submitted value links the record to one outside `accessible_records`
+    def unreachable_links(record, attributes)
+      resource.attributes.values.filter_map(&:field).select do |field|
+        attributes.key?(field.param_name) && !field.links_allowed?(record, attributes[field.param_name]) { |records| accessible_records(records) }
       end
     end
 
@@ -145,6 +169,16 @@ module Madmin
       @filters ||= Madmin::Filter.from_params(resource, params.slice(:filters).permit(filters: [:column, :operator, :value]).fetch(:filters, []))
     end
     helper_method :filters
+
+    def enforce_authorization
+      action = {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
+      raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
+
+      # An attachment belongs to its record, so changing it is changing the record
+      if @record.is_a?(::ActiveStorage::Attachment) && [:update, :destroy].include?(action)
+        raise Madmin::NotAuthorized unless authorized?(:update, @record.record)
+      end
+    end
 
     def enforce_readonly
       if resource.readonly_for?(@record)

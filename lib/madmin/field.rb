@@ -35,6 +35,19 @@ module Madmin
       attribute_name
     end
 
+    # The key the field's value is submitted under
+    def param_name
+      param = to_param
+      (param.is_a?(Hash) ? param.keys.first : param).to_s
+    end
+
+    # Whether a submitted value only links `record` to records the user can
+    # reach. The block narrows a relation to those. Links the record already
+    # has are allowed, so it can be saved without changing them
+    def links_allowed?(record, value, &accessible)
+      true
+    end
+
     # Converts the submitted form value into the value assigned to the record
     def cast(value)
       value
@@ -83,6 +96,15 @@ module Madmin
     end
 
     private
+
+    # Whether every value of the column belongs to a record the block keeps.
+    # Doesn't query when the block returns the relation as it was
+    def reachable?(records, column, values)
+      accessible = yield(records)
+      return true if accessible.equal?(records)
+
+      (values.map(&:to_s) - accessible.where(column => values).pluck(column).map(&:to_s)).empty?
+    end
 
     # Only database columns can be filtered, and not encrypted ones since their
     # stored values can't be compared. `filter: false` turns it off

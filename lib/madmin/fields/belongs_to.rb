@@ -3,14 +3,24 @@
 module Madmin
   module Fields
     class BelongsTo < Field
+      # Takes a block that narrows the relation of records to choose from
       def options_for_select(record)
         current_value = record.send(attribute_name)
-        records = [current_value].compact + model.reflect_on_association(attribute_name).klass.excluding(current_value).limit(25)
+        choices = model.reflect_on_association(attribute_name).klass.excluding(current_value)
+        choices = yield(choices) if block_given?
+        records = [current_value].compact + choices.limit(25)
         records.map { [Madmin.resource_for(_1).display_name(_1), _1.id] }
       end
 
       def to_param
         "#{attribute_name}_id"
+      end
+
+      def links_allowed?(record, value, &accessible)
+        return true if value.blank? || value.to_s == record.try(to_param).to_s
+
+        association = model.reflect_on_association(attribute_name)
+        reachable?(association.klass.all, association.association_primary_key, [value], &accessible)
       end
 
       def index_path(format: :json)

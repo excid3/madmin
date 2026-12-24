@@ -37,6 +37,7 @@ module Madmin
     autoload :Json, "madmin/fields/json"
     autoload :NestedHasMany, "madmin/fields/nested_has_many"
     autoload :NestedHasOne, "madmin/fields/nested_has_one"
+    autoload :NestedLinks, "madmin/fields/nested_links"
     autoload :Password, "madmin/fields/password"
     autoload :Polymorphic, "madmin/fields/polymorphic"
     autoload :RichText, "madmin/fields/rich_text"
@@ -62,6 +63,10 @@ module Madmin
   end
 
   class MissingRoute < StandardError
+  end
+
+  # Raised when `authorized?` refuses an action. Shown as a 403 page
+  class NotAuthorized < StandardError
   end
 
   class << self
