@@ -85,7 +85,12 @@ module Madmin
 
       # Looked up like the index, so ids from elsewhere are never reached
       ids.each_slice(1000) do |batch|
-        scoped_resources.where(resource.model.primary_key => batch).to_a.uniq.each do |record|
+        records = scoped_resources.where(resource.model.primary_key => batch).to_a.uniq
+        # Asked about for each record, so looked up together
+        preload_owners(records)
+        check_reach(records.flat_map { |record| owners_of(record) })
+
+        records.each do |record|
           changed += 1 if bulk_allowed?(bulk_action, record) && yield(record)
         rescue ::ActiveRecord::RecordInvalid, ::ActiveRecord::RecordNotSaved, ::ActiveRecord::RecordNotDestroyed,
           ::ActiveRecord::ReadOnlyRecord, ::ActiveRecord::StaleObjectError,
@@ -252,9 +257,7 @@ module Madmin
       raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
 
       # An attachment is a part of its record, so changing it is changing the record
-      if [:update, :destroy].include?(action) && !owners_of(@record).all? { |owner| authorized?(:update, owner) && reachable?(owner) }
-        raise Madmin::NotAuthorized
-      end
+      raise Madmin::NotAuthorized if [:update, :destroy].include?(action) && !owners_changeable?(@record)
     end
 
     def enforce_readonly

@@ -58,8 +58,9 @@ end
 Some changes ask about more than the record being saved:
 
 - Records in a [nested form](../README.md#nested-forms) need `:create`, `:update` or `:destroy` of their own. Ones the user can't update are left out of the form.
-- Taking a record out of a `has_many` needs `:destroy` on it when the association deletes it, as with `dependent: :destroy`.
-- Attachments, blobs and rich texts are part of the record they belong to, so changing or deleting one also needs `:update` on that record.
+  They are asked about as they are saved now, whether or not anything on them changed.
+- Adding a record to a `has_many` or taking it out writes that record, so it needs `:update`, or `:destroy` when the association deletes it, as with `dependent: :destroy`. With a join table, as in `has_many :through`, the record only has to be one the user can reach.
+- Attachments, blobs and rich texts are part of the record they belong to, so changing or deleting one also needs `:update` on that record. That goes all the way up, so a file embedded in a rich text also needs `:update` on the post.
 
 Deleting a record still deletes its `dependent: :destroy` associations without asking about each one.
 
@@ -83,6 +84,7 @@ Some things aren't limited, so check these if you rely on them:
 - Resources for models without a table never reach `accessible_records`. Limit those in `scoped_resources` and `authorized?`.
 - A controller that overrides `scoped_resources` without calling `super` has to call `accessible_records` itself.
 - Custom actions are asked about with `authorized?`, but what they change is up to them. Use `changeable?(:update, record)` to also ask about the record an attachment belongs to.
+- Attributes with a setter of their own that saves something right away, before the record is saved.
 - Items you add to `Madmin.menu` yourself are always shown.
 
 ## Using Pundit
