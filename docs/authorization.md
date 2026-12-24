@@ -53,7 +53,13 @@ class PostResource < Madmin::Resource
 end
 ```
 
-An attachment belongs to its record, so removing it needs `:destroy` on the attachment and `:update` on the record, which also has to be one the user can reach. Creating an attachment or moving it to another record needs `:update` on that record as well.
+Some changes ask about more than the record being saved:
+
+- Records in a [nested form](../README.md#nested-forms) need `:create`, `:update` or `:destroy` of their own. Ones the user can't update are left out of the form.
+- Taking a record out of a `has_many` needs `:destroy` on it when the association deletes it, as with `dependent: :destroy`.
+- Attachments, blobs and rich texts are part of the record they belong to, so changing or deleting one also needs `:update` on that record.
+
+Deleting a record still deletes its `dependent: :destroy` associations without asking about each one.
 
 `readonly?` on a resource still applies to everyone, whatever `authorized?` returns.
 
@@ -63,17 +69,18 @@ Receives an ActiveRecord relation and returns it narrowed to what the user can r
 
 - Index pages, search, filters and scopes only find these records.
 - Opening, changing or deleting any other record responds with 404.
-- `belongs_to` and polymorphic selects only offer these records, and a form that links to any other is refused. Taking one out of a `has_many` is refused too, since that changes or deletes it. Links left as they are don't matter.
+- `belongs_to` and polymorphic selects only offer these records. Requests that link to any other, or take one out of a `has_many`, get a 403 page. Links left as they are don't matter.
 
-Records are still named where a record the user can reach links to them, so a post shows its author's name either way.
+Records are still named where a record the user can reach links to them, so a post shows its author's name either way. It's only a link when they can reach the author too.
+
+`records.klass` is the resource's model, so a rule for `Event` also covers its subclasses when they share `EventResource`.
 
 Some things aren't limited, so check these if you rely on them:
 
-- A foreign key shown as a plain attribute, like `attribute :user_id`, accepts any value. Use the association, `attribute :user`.
-- Records edited in [nested forms](../README.md#nested-forms) follow the permissions of the parent record, even ones `accessible_records` leaves out.
+- Attachments, blobs and rich texts have resources of their own, listing those of every record. Limit those models too.
 - Resources for models without a table never reach `accessible_records`. Limit those in `scoped_resources` and `authorized?`.
 - A controller that overrides `scoped_resources` without calling `super` has to call `accessible_records` itself.
-- Attachments, blobs and rich texts have resources of their own, listing those of every record. Limit those models too.
+- Custom actions are asked about with `authorized?`, but what they change is up to them. Use `changeable?(:update, record)` to also ask about the record an attachment belongs to.
 - Items you add to `Madmin.menu` yourself are always shown.
 
 ## Using Pundit

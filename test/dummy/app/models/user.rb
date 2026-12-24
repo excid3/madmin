@@ -22,6 +22,7 @@ class User < ApplicationRecord
 
   accepts_nested_attributes_for :posts, allow_destroy: true
   accepts_nested_attributes_for :profile, allow_destroy: true
+  accepts_nested_attributes_for :latest_post, update_only: true
 
   def something
     "Something"

@@ -12,6 +12,8 @@ class Post < ApplicationRecord
   has_one_attached :image
   has_rich_text :body
 
+  accepts_nested_attributes_for :comments
+
   scope :recent, -> { where(created_at: 2.weeks.ago..) }
 
   enum :state, [:draft, :published, :archived]

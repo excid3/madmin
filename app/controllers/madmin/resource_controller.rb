@@ -15,7 +15,7 @@ module Madmin
       @page, @records = paginate_collection(scoped_resources)
 
       respond_to do |format|
-        format.html
+        format.html { prepare_links(@records) }
         format.json {
           render json: @records.map { |r| {name: @resource.display_name(r), id: r.id} }
         }
@@ -27,8 +27,9 @@ module Madmin
 
     def new
       attributes = new_resource_params
-      attributes = attributes.except(*unreachable_links(resource.model.new, attributes).map(&:param_name))
+      authorize_params(resource.model.new, attributes)
       @record = resource.model.new(attributes)
+      authorize_changes(@record)
     end
 
     def create
@@ -73,17 +74,8 @@ module Madmin
 
     def set_record
       record = resource.model_find(params[:id])
-      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless accessible?(record, resource.model)
+      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless reachable?(record, resource.model)
       @record = record
-    end
-
-    # Records without a table are never narrowed, like in `scoped_resources`
-    def accessible?(record, model = record.class)
-      return true unless record.is_a?(::ActiveRecord::Base)
-
-      records = model.unscoped
-      accessible = accessible_records(records)
-      accessible.equal?(records) || accessible.exists?(model.primary_key => [record.id])
     end
 
     def resource
@@ -152,12 +144,11 @@ module Madmin
     end
 
     def assign_and_save(attributes)
-      unreachable = unreachable_links(@record, attributes)
-      @record.assign_attributes(attributes.except(*unreachable.map(&:param_name)))
-      authorize_attachment_owner
+      authorize_params(@record, attributes)
+      @record.assign_attributes(attributes)
+      authorize_changes(@record)
 
       rejected = attributes.select { |name, value| field_for(name)&.accepts?(value) == false }.keys
-      rejected |= unreachable.map(&:attribute_name)
 
       if rejected.any?
         @record.validate
@@ -165,13 +156,6 @@ module Madmin
         false
       else
         @record.save
-      end
-    end
-
-    # Fields whose submitted value links the record to one outside `accessible_records`
-    def unreachable_links(record, attributes)
-      resource.attributes.values.filter_map(&:field).select do |field|
-        attributes.key?(field.param_name) && !field.links_allowed?(record, attributes[field.param_name]) { |records| accessible_records(records) }
       end
     end
 
@@ -192,18 +176,11 @@ module Madmin
     def enforce_authorization
       action = {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
       raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
-      authorize_attachment_owner if [:update, :destroy].include?(action)
-    end
 
-    # An attachment belongs to its record, so changing it is changing the
-    # record. Asked again once attributes are assigned, for the new owner
-    def authorize_attachment_owner
-      return unless defined?(::ActiveStorage::Attachment) && @record.is_a?(::ActiveStorage::Attachment)
-
-      owner = @record.record
-      return if owner.nil?
-
-      raise Madmin::NotAuthorized unless authorized?(:update, owner) && accessible?(owner)
+      # An attachment is a part of its record, so changing it is changing the record
+      if [:update, :destroy].include?(action) && !owners_of(@record).all? { |owner| authorized?(:update, owner) && reachable?(owner) }
+        raise Madmin::NotAuthorized
+      end
     end
 
     def enforce_readonly
