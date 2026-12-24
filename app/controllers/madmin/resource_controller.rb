@@ -20,6 +20,7 @@ module Madmin
       respond_to do |format|
         format.html {
           load_page
+          preload_associations(@records)
           prepare_links(@records)
         }
         format.json {
@@ -186,6 +187,25 @@ module Madmin
       paginate(collection, page: params[:page], per_page: Madmin::Page.per_page_for(params[:per_page]), countless: resource.countless?)
     end
 
+    # Loads what the index columns show, for a page or an export, in one query per
+    # association instead of one per row. Associations `scoped_resources` already loaded are skipped
+    def preload_associations(records)
+      resource.index_preloads.each do |association, nested|
+        preload_batches(records.to_a, association).each do |batch|
+          ::ActiveRecord::Associations::Preloader.new(records: batch, associations: {association => nested}).call
+        end
+      end
+    end
+
+    # Polymorphic associations load one type at a time. Before Rails 8.0, the
+    # preloader mixes up types that share a table and returns the wrong class
+    def preload_batches(records, association)
+      reflection = resource.model.reflect_on_association(association)
+      return [records] unless reflection&.polymorphic?
+
+      records.group_by { |record| record[reflection.foreign_type] }.values
+    end
+
     def load_page
       @page, @records = paginate_collection(scoped_resources)
     end
@@ -218,14 +238,22 @@ module Madmin
 
       # The index breaks ties the same way
       collection = with_tiebreaker(collection) if collection.is_a?(::ActiveRecord::Relation)
-      return yield(collection) unless batchable?(collection)
+
+      unless batchable?(collection)
+        preload_associations(collection)
+        return yield(collection)
+      end
 
       key = collection.klass.primary_key
       ids = (collection.eager_loading? ? collection : collection.except(:includes)).pluck(collection.klass.arel_table[key]).uniq
 
       ids.each_slice(size) do |slice|
         # The query cache would keep the rows of every batch until the export is done
-        records = collection.klass.uncached { collection.unscope(:order, :limit, :offset).where(key => slice).index_by(&:id) }
+        records = collection.klass.uncached do
+          batch = collection.unscope(:order, :limit, :offset).where(key => slice).to_a
+          preload_associations(batch)
+          batch.index_by(&:id)
+        end
         yield records.values_at(*slice).compact
       end
     end

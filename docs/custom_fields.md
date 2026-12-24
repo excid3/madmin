@@ -21,6 +21,18 @@ class PostResource < Madmin::Resource
 end
 ```
 
+### Preloading Associations
+
+If your field shows an association on the index, return its name from `index_preload` so the index loads it for all rows at once. Fields that inherit from an association field, such as `Madmin::Fields::BelongsTo`, already do.
+
+```ruby
+class AuthorField < Madmin::Field
+  def index_preload
+    {author: :company}
+  end
+end
+```
+
 ### CSV Export
 
 CSV exports write a field's `value`. Return something else from `csv_value` when that isn't what belongs in a spreadsheet:

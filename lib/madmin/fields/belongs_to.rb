@@ -20,6 +20,10 @@ module Madmin
         "#{attribute_name}_id"
       end
 
+      def index_preload
+        attribute_name if reflection
+      end
+
       def index_path(format: :json)
         associated_resource&.index_path(format: format)
       rescue MissingRoute

@@ -3,6 +3,11 @@
 module Madmin
   module Fields
     class Attachment < Field
+      def index_preload
+        name = :"#{attribute_name}_attachment"
+        {name => :blob} if reflection(name)
+      end
+
       def csv_value(record)
         attached = value(record)
         attached.filename if attached&.attached?
