@@ -1,7 +1,8 @@
 ### Unreleased
 
 * Add Brazilian Portuguese (pt-BR) locale #417
-* Search matches records by their primary key as well as their searchable text columns
+* Search matches records by their primary key as well as their searchable text columns #421
+* Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
 
 ### 3.4.2
 

@@ -60,7 +60,7 @@ module Madmin
     end
 
     def search_by_primary_key?
-      search_attributes.any? && primary_key
+      primary_key.present?
     end
 
     def primary_key
