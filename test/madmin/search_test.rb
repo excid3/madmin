@@ -49,4 +49,52 @@ class SearchTest < ActiveSupport::TestCase
       assert_equal model.count, Madmin::Search.new(model.all, NumericalResource, "nothing").run.count
     end
   end
+
+  test "searches the listed columns of an associated record" do
+    with_searchable_user [:first_name, :last_name] do |resource|
+      by_chris = Post.create!(title: "Hello", user: users(:one))
+      titled_chris = Post.create!(title: "About Chris", user: users(:two))
+      Post.create!(title: "Unrelated", user: users(:two))
+
+      assert_equal [by_chris, titled_chris].sort_by(&:id), Madmin::Search.new(Post.all, resource, "CHRIS").run.sort_by(&:id)
+      assert_equal [by_chris], Madmin::Search.new(Post.where(title: "Hello"), resource, "oliver").run.to_a
+      assert_empty Madmin::Search.new(Post.all, resource, "nobody").run
+    end
+  end
+
+  test "searchable: true searches the associated resource's searchable attributes" do
+    with_searchable_user true do |resource|
+      post = Post.create!(title: "Hello", user: users(:one))
+      assert_equal [post], Madmin::Search.new(Post.all, resource, "Oliver").run.to_a
+    end
+  end
+
+  test "doesn't search associations by default" do
+    Post.create!(title: "Hello", user: users(:one))
+    assert_empty CommentResource.searchable_associations
+    assert_empty Madmin::Search.new(Comment.all, CommentResource, "Oliver").run
+  end
+
+  test "customized query templates keep searching associations" do
+    post = Post.create!(title: "Hello", user: users(:one))
+    search = Class.new(Madmin::Search) do
+      def query_template = "posts.title = ?"
+
+      def query_values = [query]
+    end
+
+    with_searchable_user [:first_name] do |resource|
+      assert_equal [post], search.new(Post.all, resource, "Chris").run.to_a
+      assert_equal [post], search.new(Post.all, resource, "Hello").run.to_a
+    end
+  end
+
+  private
+
+  def with_searchable_user(searchable)
+    yield Class.new(PostResource) {
+      model Post
+      attribute :user, searchable: searchable
+    }
+  end
 end

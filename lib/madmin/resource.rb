@@ -194,6 +194,11 @@ module Madmin
         attributes.values.select { |a| a.field.searchable? }
       end
 
+      # Attributes that search the columns of an associated record
+      def searchable_associations
+        attributes.values.select { |a| a.field.try(:searchable_columns).present? }
+      end
+
       def filterable_attributes
         attributes.values.select { |a| a.field&.filter_type }
       end

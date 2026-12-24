@@ -3,6 +3,7 @@
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
+* Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately
 
 ### 3.4.2
 

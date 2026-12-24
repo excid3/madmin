@@ -24,7 +24,23 @@ module Madmin
     private
 
     def search_results(resources)
-      resources.where(query_template, *query_values)
+      template = query_template
+      results = [(resources.where(template, *query_values) if template.present?), *association_results(resources)].compact
+
+      results.reduce(:or) || resources.all
+    end
+
+    # Records whose associated record matches, kept out of `query_template` so
+    # that customizations of it only deal with the resource's own columns
+    def association_results(resources)
+      @resource.searchable_associations.map do |attr|
+        klass = attr.field.associated_class
+        clauses = attr.field.searchable_columns.map do |column|
+          "LOWER(CAST(#{klass.quoted_table_name}.#{column_to_query(column)} AS CHAR(256))) LIKE ?"
+        end
+
+        resources.where(attr.name => klass.where(clauses.join(" OR "), *["%#{@query.downcase}%"] * clauses.size))
+      end
     end
 
     def query_template

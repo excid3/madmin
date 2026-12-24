@@ -110,6 +110,20 @@ en:
         published: Live
 ```
 
+### Search
+
+The index search matches a record's primary key and its string and text columns. Leave a column out with `searchable: false`.
+
+To search by an associated record, list its columns on a `belongs_to` attribute:
+
+```ruby
+class PostResource < Madmin::Resource
+  attribute :user, searchable: [:first_name, :last_name]
+end
+```
+
+Searching posts for "Chris" now also finds the posts written by Chris. `searchable: true` uses every searchable attribute of the associated resource instead. Associations aren't searched by default, since it makes each search slower on large tables. Polymorphic associations can't be searched.
+
 ### Filters
 
 Index pages have a Filters button for narrowing records by their columns, like "Admin is true" or "Created at after Aug 15". Filters combine with search, scopes and sorting, and they're kept in the URL so filtered lists can be bookmarked and shared.
