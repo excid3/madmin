@@ -31,7 +31,7 @@
         </th>
 
         <td>
-          <%= render partial: attribute.field.to_partial_path("show"), locals: { field: attribute.field, record: @record, resource: resource } %>
+          <%= render_field attribute.field, @record, "show" %>
         </td>
       </tr>
     <% end %>

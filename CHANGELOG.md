@@ -3,6 +3,7 @@
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
+* Add a `format:` option to `attribute` for changing how a value displays on the index and show pages without a custom field, e.g. `attribute :tax_rate, format: ->(value) { number_to_percentage(value) }`. The lambda runs in the view and can take the record as a second argument. Apps with their own copy of the index or show view need to display attributes with `render_field` for it to apply
 
 ### 3.4.2
 
