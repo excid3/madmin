@@ -67,7 +67,7 @@
       <% @records.each do |record| %>
         <tr>
           <% if bulk %>
-            <td class="bulk-select"><%= check_box_tag "ids[]", record.id, false, id: nil, form: "bulk-form", aria: { label: t("madmin.bulk.select_record", name: resource.display_name(record)) }, data: { bulk_target: "record", action: "bulk#update" } %></td>
+            <td class="bulk-select"><%= check_box_tag "bulk_ids[]", record.id, false, id: nil, form: "bulk-form", aria: { label: t("madmin.bulk.select_record", name: resource.display_name(record)) }, data: { bulk_target: "record", action: "bulk#update" } %></td>
           <% end %>
           <% resource.attributes.values.each do |attribute| %>
             <% next if attribute.field.nil? %>

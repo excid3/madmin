@@ -9,7 +9,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     assert_select "button[name=_method][value=patch][formaction=?]", bulk_publish_madmin_posts_path, text: "Publish"
     assert_select "button[name=_method][value=delete][formaction=?]", bulk_destroy_madmin_posts_path, text: "Delete"
     assert_select "button[data-confirm=?]", "Publish the selected records (%{count})?"
-    assert_select "td.bulk-select input[name='ids[]'][form=bulk-form]", Post.count
+    assert_select "td.bulk-select input[name='bulk_ids[]'][form=bulk-form]", Post.count
   end
 
   test "the bar starts hidden" do
@@ -19,11 +19,11 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   end
 
   test "params in the URL can't widen the selection" do
-    get "/madmin/posts?all=1&ids[]=#{posts(:two).id}&_method=delete&q=My&account=5"
+    get "/madmin/posts?bulk_all=1&bulk_ids[]=#{posts(:two).id}&_method=delete&q=My&account=5"
 
-    assert_select "#bulk-form input[name=all]", 1
-    assert_select "#bulk-form input[name=all][disabled]", 1
-    assert_select "#bulk-form input[name='ids[]']", false
+    assert_select "#bulk-form input[name=bulk_all]", 1
+    assert_select "#bulk-form input[name=bulk_all][disabled]", 1
+    assert_select "#bulk-form input[name='bulk_ids[]']", false
     assert_select "#bulk-form input[name=_method]", false
 
     # Other params may narrow a custom scoped_resources, so they're kept
@@ -32,7 +32,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   end
 
   test "returns to the index with its params and nothing else" do
-    patch bulk_publish_madmin_posts_path, params: {ids: [posts(:one).id], account: "5", host: "example.org", authenticity_token: "x"}
+    patch bulk_publish_madmin_posts_path, params: {bulk_ids: [posts(:one).id], account: "5", host: "example.org", authenticity_token: "x"}
 
     assert_redirected_to "http://www.example.com/madmin/posts?account=5&host=example.org"
   end
@@ -41,7 +41,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     readonly = posts(:one)
     Post.after_find { readonly! if id == readonly.id }
 
-    patch bulk_publish_madmin_posts_path, params: {ids: Post.ids}
+    patch bulk_publish_madmin_posts_path, params: {bulk_ids: Post.ids}
 
     assert_equal "Updated 1 record", flash[:notice]
     assert_equal "1 record could not be updated", flash[:alert]
@@ -74,7 +74,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   end
 
   test "runs the controller action on the selected records" do
-    patch bulk_publish_madmin_posts_path, params: {ids: [posts(:one).id], scope: "recent"}
+    patch bulk_publish_madmin_posts_path, params: {bulk_ids: [posts(:one).id], scope: "recent"}
 
     assert_response :see_other
     assert_redirected_to madmin_posts_path(scope: "recent")
@@ -87,7 +87,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   test "counts records that can't be saved" do
     posts(:one).update_column(:title, "")
 
-    patch bulk_publish_madmin_posts_path, params: {ids: Post.ids}
+    patch bulk_publish_madmin_posts_path, params: {bulk_ids: Post.ids}
 
     assert_equal "Updated 1 record", flash[:notice]
     assert_equal "1 record could not be updated", flash[:alert]
@@ -95,7 +95,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
 
   test "deletes the selected records" do
     assert_difference "Post.count", -1 do
-      delete bulk_destroy_madmin_posts_path, params: {ids: [posts(:one).id]}
+      delete bulk_destroy_madmin_posts_path, params: {bulk_ids: [posts(:one).id]}
     end
 
     assert_equal "Deleted 1 record", flash[:notice]
@@ -115,7 +115,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     other = Comment.create!(body: "Unrelated", user: users(:one), commentable: posts(:one))
 
     assert_difference "Comment.count", -2 do
-      delete bulk_destroy_madmin_comments_path, params: {all: 1, q: "MyText"}
+      delete bulk_destroy_madmin_comments_path, params: {bulk_all: 1, q: "MyText"}
     end
 
     assert_redirected_to madmin_comments_path(q: "MyText")
@@ -127,14 +127,14 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     Comment.create!(body: "Unrelated", user: users(:one), commentable: posts(:one))
     filters = [{column: "body", operator: "eq", value: "Unrelated"}]
 
-    delete bulk_destroy_madmin_comments_path, params: {all: 1, filters: filters}
+    delete bulk_destroy_madmin_comments_path, params: {bulk_all: 1, filters: filters}
 
     assert_redirected_to madmin_comments_path(filters: filters)
     assert_equal comments(:one, :two).sort_by(&:id), Comment.order(:id).to_a
   end
 
   test "ids outside the index's search are left alone" do
-    delete bulk_destroy_madmin_comments_path, params: {ids: Comment.ids, q: comments(:one).id}
+    delete bulk_destroy_madmin_comments_path, params: {bulk_ids: Comment.ids, q: comments(:one).id}
 
     assert_equal [comments(:two)], Comment.all.to_a
     assert_equal "1 record could not be deleted", flash[:alert]
@@ -144,7 +144,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     posts(:one).published!
 
     assert_difference "Post.count", -1 do
-      delete bulk_destroy_madmin_posts_path, params: {ids: Post.ids}
+      delete bulk_destroy_madmin_posts_path, params: {bulk_ids: Post.ids}
     end
 
     assert_equal "Deleted 1 record", flash[:notice]
@@ -158,7 +158,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
       assert_select "button[formaction=?]", bulk_destroy_madmin_posts_path, count: 0
 
       assert_no_difference "Post.count" do
-        delete bulk_destroy_madmin_posts_path, params: {ids: Post.ids}
+        delete bulk_destroy_madmin_posts_path, params: {bulk_ids: Post.ids}
       end
       assert_equal "Post is read-only", flash[:alert]
     end
@@ -173,7 +173,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     end
 
     with_authorized(rule) do
-      patch bulk_publish_madmin_posts_path, params: {ids: Post.ids}
+      patch bulk_publish_madmin_posts_path, params: {bulk_ids: Post.ids}
     end
 
     assert_equal Post.all.map { |post| [:publish, post] }.to_set, asked.to_set
@@ -185,7 +185,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   test "deleting attachments needs their record to be updatable and in reach" do
     user = users(:one)
     user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
-    request = -> { delete bulk_destroy_madmin_active_storage_attachments_path, params: {ids: [user.avatar.attachment.id]} }
+    request = -> { delete bulk_destroy_madmin_active_storage_attachments_path, params: {bulk_ids: [user.avatar.attachment.id]} }
 
     with_authorized(->(action, record) { !(action == :update && record.is_a?(User)) }) { request.call }
     assert_equal "1 record could not be deleted", flash[:alert]
@@ -212,9 +212,57 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
       get madmin_posts_path
       assert_select "button[formaction=?]", bulk_publish_madmin_posts_path
 
-      patch bulk_publish_madmin_posts_path, params: {ids: [posts(:one).id]}
+      patch bulk_publish_madmin_posts_path, params: {bulk_ids: [posts(:one).id]}
       assert posts(:one).reload.published?
     end
+  end
+
+  test "only 1 selects everything" do
+    assert_no_difference "Post.count" do
+      delete bulk_destroy_madmin_posts_path, params: {bulk_all: 0}
+      delete bulk_destroy_madmin_posts_path, params: {all: 1}
+    end
+  end
+
+  test "all works when scoped_resources includes a polymorphic association" do
+    with_comments_scope(-> { super().includes(:commentable) }) do
+      assert_difference "Comment.count", -2 do
+        delete bulk_destroy_madmin_comments_path, params: {bulk_all: 1}
+      end
+    end
+  end
+
+  test "all keeps includes the query depends on" do
+    with_comments_scope(-> { super().includes(:user).where(users: {first_name: "Chris"}) }) do
+      assert_difference "Comment.count", -1 do
+        delete bulk_destroy_madmin_comments_path, params: {bulk_all: 1}
+      end
+    end
+  end
+
+  test "counts records changed by someone else and carries on" do
+    stale = posts(:one)
+    Post.before_update { raise ActiveRecord::StaleObjectError.new(self, "update") if id == stale.id }
+
+    patch bulk_publish_madmin_posts_path, params: {bulk_ids: Post.ids}
+
+    assert_equal "Updated 1 record", flash[:notice]
+    assert_equal "1 record could not be updated", flash[:alert]
+  ensure
+    Post.skip_callback(:update, :before, Post._update_callbacks.to_a.last.filter)
+  end
+
+  test "attachments whose record has no resource can be listed and deleted" do
+    user = users(:one)
+    user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    original = Madmin.method(:resource_for)
+    Madmin.define_singleton_method(:resource_for) { |object| object.is_a?(User) ? raise(Madmin::MissingResource) : original.call(object) }
+
+    assert_not ActiveStorage::AttachmentResource.readonly_for?(user.avatar.attachment)
+    delete bulk_destroy_madmin_active_storage_attachments_path, params: {bulk_ids: [user.avatar.attachment.id]}
+    assert_equal "Deleted 1 record", flash[:notice]
+  ensure
+    Madmin.define_singleton_method(:resource_for, original)
   end
 
   test "hides actions refused for every record on the page" do
@@ -231,7 +279,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   test "is refused along with the index" do
     with_authorized(->(action, record) { action != :index }) do
       assert_no_difference "Post.count" do
-        delete bulk_destroy_madmin_posts_path, params: {ids: Post.ids}
+        delete bulk_destroy_madmin_posts_path, params: {bulk_ids: Post.ids}
       end
       assert_response :forbidden
     end
@@ -241,11 +289,11 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     mine = posts(:one)
 
     with_accessible_records(->(records) { (records.klass == Post) ? records.where(id: mine.id) : records }) do
-      patch bulk_publish_madmin_posts_path, params: {ids: Post.ids}
+      patch bulk_publish_madmin_posts_path, params: {bulk_ids: Post.ids}
       assert_equal "1 record could not be updated", flash[:alert]
       assert_not posts(:two).reload.published?
 
-      patch bulk_publish_madmin_posts_path, params: {all: 1}
+      patch bulk_publish_madmin_posts_path, params: {bulk_all: 1}
       assert_not posts(:two).reload.published?
     end
 
@@ -257,7 +305,7 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
     get madmin_posts_path
     token = css_select("#bulk-form input[name=authenticity_token]").first["value"]
 
-    post bulk_publish_madmin_posts_path, params: {_method: "patch", authenticity_token: token, ids: [posts(:one).id]}
+    post bulk_publish_madmin_posts_path, params: {_method: "patch", authenticity_token: token, bulk_ids: [posts(:one).id]}
     assert posts(:one).reload.published?
   ensure
     ActionController::Base.allow_forgery_protection = false
@@ -275,5 +323,15 @@ class BulkActionsTest < ActionDispatch::IntegrationTest
   test "resources don't share bulk actions" do
     assert_includes PostResource.bulk_actions, :publish
     assert_equal [:destroy], CommentResource.bulk_actions
+  end
+
+  private
+
+  # Overrides `scoped_resources` for comments, as an app would in its controller
+  def with_comments_scope(body)
+    Madmin::CommentsController.define_method(:scoped_resources, &body)
+    yield
+  ensure
+    Madmin::CommentsController.remove_method(:scoped_resources)
   end
 end

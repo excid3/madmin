@@ -1,9 +1,9 @@
-<%# Shown while records are checked on the index. Submits their ids, or `all` with the index params for every matching record %>
+<%# Shown while records are checked on the index. Submits their ids, or `bulk_all` with the index params for every matching record %>
 <%# The token is the global one, because each button submits to its own URL %>
 <%= form_with url: resource.index_path, id: "bulk-form", class: "bulk-actions", html: { hidden: true }, authenticity_token: form_authenticity_token, data: { bulk_target: "bar" } do %>
   <%# Everything else in the URL is kept, since a custom `scoped_resources` may narrow the list by it %>
   <%= index_params_fields except: Madmin::ResourceController::BULK_PARAMS %>
-  <%= hidden_field_tag :all, 1, id: nil, disabled: true, data: { bulk_target: "all" } %>
+  <%= hidden_field_tag :bulk_all, 1, id: nil, disabled: true, data: { bulk_target: "all" } %>
 
   <span><%= t("madmin.bulk.selected_html", count: tag.strong(0, data: { bulk_target: "count" })) %></span>
 

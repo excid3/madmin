@@ -5,7 +5,7 @@ module Madmin
     include SortHelper
 
     # What the bulk form sends for itself. Its other params are the index's
-    BULK_PARAMS = %w[all ids _method authenticity_token].freeze
+    BULK_PARAMS = %w[bulk_all bulk_ids _method authenticity_token].freeze
 
     before_action :set_record, except: [:index, :new, :create], unless: :bulk_action
     before_action :enforce_authorization
@@ -87,7 +87,8 @@ module Madmin
         scoped_resources.where(resource.model.primary_key => batch).to_a.uniq.each do |record|
           changed += 1 if bulk_allowed?(bulk_action, record) && yield(record)
         rescue ::ActiveRecord::RecordInvalid, ::ActiveRecord::RecordNotSaved, ::ActiveRecord::RecordNotDestroyed,
-          ::ActiveRecord::ReadOnlyRecord, ::ActiveRecord::DeleteRestrictionError, ::ActiveRecord::InvalidForeignKey
+          ::ActiveRecord::ReadOnlyRecord, ::ActiveRecord::StaleObjectError,
+          ::ActiveRecord::DeleteRestrictionError, ::ActiveRecord::InvalidForeignKey
           next
         end
       end
@@ -99,14 +100,16 @@ module Madmin
       redirect_to bulk_return_path, status: :see_other
     end
 
-    # The checked ids, or with `all`, the ids of every record matching the
+    # The checked ids, or with `bulk_all`, the ids of every record matching the
     # index's scope, search and filters. Read up front, so changing a record
     # can't move others in or out of the selection
     def bulk_ids
-      return Array.wrap(params[:ids]).map(&:to_s).uniq if params[:all].blank?
+      return Array.wrap(params[:bulk_ids]).map(&:to_s).uniq unless params[:bulk_all] == "1"
 
       records = scoped_resources
       records = records.unscope(:order) unless records.limit_value
+      # Reading ids joins what's included, which polymorphic associations can't do
+      records = records.unscope(:includes) unless records.eager_loading?
       records.ids.uniq
     end
 

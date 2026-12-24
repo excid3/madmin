@@ -189,7 +189,13 @@ module Madmin
       # defer to the resource of the record they belong to, and that check lives
       # here because ActiveStorage::AttachmentResource is generated into the host app
       def readonly_for?(record)
-        readonly? || (defined?(::ActiveStorage::Attachment) && record.is_a?(::ActiveStorage::Attachment) && record.record.present? && Madmin.resource_for(record.record).readonly?)
+        return true if readonly?
+        return false unless defined?(::ActiveStorage::Attachment) && record.is_a?(::ActiveStorage::Attachment) && record.record
+
+        Madmin.resource_for(record.record).readonly?
+      rescue MissingResource
+        # No resource, or several to choose from, where any read-only one counts
+        record.record.class.ancestors.any? { |model| Madmin.resources_by_model[model]&.any?(&:readonly?) }
       end
 
       # Override to return true for tables too large to count. Index and has many
