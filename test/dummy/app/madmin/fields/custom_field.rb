@@ -1,4 +1,8 @@
 class CustomField < Madmin::Field
+  def searchable?
+    true
+  end
+
   # def value(record)
   #   record.public_send(attribute_name)
   # end
