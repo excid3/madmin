@@ -88,3 +88,7 @@ el:
           "false": "είναι ψευδές"
         array:
           includes: "περιέχει"
+        select:
+          eq: "είναι"
+          blank: "είναι κενό"
+          present: "δεν είναι κενό"

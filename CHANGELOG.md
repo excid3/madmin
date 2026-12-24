@@ -4,6 +4,7 @@
 * Search matches records by their primary key as well as their searchable text columns #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
 * Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately
+* Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`
 
 ### 3.4.2
 

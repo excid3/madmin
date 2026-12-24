@@ -88,3 +88,7 @@ fr:
           "false": "est faux"
         array:
           includes: "contient"
+        select:
+          eq: "est"
+          blank: "est vide"
+          present: "n'est pas vide"

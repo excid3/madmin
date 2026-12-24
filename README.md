@@ -128,7 +128,7 @@ Searching posts for "Chris" now also finds the posts written by Chris. `searchab
 
 Index pages have a Filters button for narrowing records by their columns, like "Admin is true" or "Created at after Aug 15". Filters combine with search, scopes and sorting, and they're kept in the URL so filtered lists can be bookmarked and shared.
 
-String, text, number, date, datetime and boolean columns can be filtered. Encrypted columns and attributes that aren't database columns are left out. Turn filtering off for an attribute with `filter: false`:
+String, text, number, date, datetime, boolean and enum columns can be filtered, and so can `belongs_to` associations, by picking a record. Encrypted columns and attributes that aren't database columns are left out. Turn filtering off for an attribute with `filter: false`:
 
 ```ruby
 class UserResource < Madmin::Resource
@@ -136,7 +136,7 @@ class UserResource < Madmin::Resource
 end
 ```
 
-Custom fields can offer a filter by returning `:string`, `:number`, `:date`, `:datetime` or `:boolean` from `self.filter_type`.
+Custom fields can offer a filter by returning `:string`, `:number`, `:date`, `:datetime`, `:boolean` or `:select` from `self.filter_type`. A `:select` filter gets its choices from the field's `filter_options(value)`, as `[label, value]` pairs.
 
 ### Resource Names
 

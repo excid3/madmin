@@ -9,7 +9,8 @@ module Madmin
     end
 
     # The kind of index filter a field offers (:string, :number, :date,
-    # :datetime or :boolean), or nil for none
+    # :datetime, :boolean or :select), or nil for none. Fields with a :select
+    # filter list their choices with `filter_options`
     def self.filter_type = nil
 
     def initialize(attribute_name:, model:, resource:, options:)
@@ -82,12 +83,27 @@ module Madmin
       self.class.filter_type if filterable?
     end
 
+    # The database column the index filter compares
+    def filter_column
+      attribute_name.to_s
+    end
+
+    # The [label, value] choices of a :select filter, including the current value
+    def filter_options(value)
+      []
+    end
+
+    # Where a :select filter loads more choices from as you type, or nil when
+    # `filter_options` has them all
+    def filter_options_path
+    end
+
     private
 
     # Only database columns can be filtered, and not encrypted ones since their
     # stored values can't be compared. `filter: false` turns it off
     def filterable?
-      options.fetch(:filter, true) && resource.model_column_names.include?(attribute_name.to_s) && !model.try(:encrypted_attributes)&.include?(attribute_name)
+      options.fetch(:filter, true) && resource.model_column_names.include?(filter_column) && !model.try(:encrypted_attributes)&.include?(filter_column.to_sym)
     end
 
     ActiveSupport.run_load_hooks(:madmin_field, self)

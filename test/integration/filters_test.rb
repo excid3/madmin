@@ -104,7 +104,7 @@ class FiltersTest < ActionDispatch::IntegrationTest
     # The popover shows the active filters as rows
     assert_select "#filters .filter-rows [data-filter-row]", count: 2
     assert_select "#filters .filter-rows input[name='filters[][value]'][value=Chr]"
-    assert_select "#filters .filter-rows input[name='filters[][value]'][hidden]", count: 1
+    assert_select "#filters .filter-rows [data-filter-value][hidden]", count: 1
   end
 
   test "sort, scope and search keep the filters" do
@@ -166,6 +166,56 @@ class FiltersTest < ActionDispatch::IntegrationTest
     assert_select ".scopes a.active[href=?]", madmin_posts_path(q: "My", scope: "recent", sort: "id", direction: "desc")
   end
 
+  test "enum filters" do
+    draft = Post.create!(title: "Draft", user: @chris, state: :draft)
+    published = Post.create!(title: "Published", user: @chris, state: :published)
+    stateless = posts(:one, :two)
+
+    assert_posts_filtered [draft], column: "state", operator: "eq", value: "draft"
+    assert_select ".filter-chip", text: /State\s+is\s+draft/
+    assert_select ".filter-rows select[name='filters[][value]'] option[selected][value=draft]"
+
+    assert_posts_filtered stateless, column: "state", operator: "blank"
+    assert_posts_filtered [draft, published], column: "state", operator: "present"
+    assert_posts_filtered [draft, published, *stateless], column: "state", operator: "eq", value: "unknown"
+  end
+
+  test "belongs_to filters" do
+    chris_post = Post.create!(title: "By Chris", user: @chris)
+    other_post = Post.create!(title: "By other", user: @other)
+    authorless = posts(:one, :two)
+
+    assert_posts_filtered [chris_post], column: "user", operator: "eq", value: @chris.id.to_s
+    assert_select ".filter-chip", text: /User\s+is\s+Chris Oliver/
+    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']", text: "Chris Oliver"
+
+    assert_posts_filtered authorless, column: "user", operator: "blank"
+    assert_posts_filtered [chris_post, other_post], column: "user", operator: "present"
+    assert_posts_filtered [], column: "user", operator: "eq", value: "0"
+  end
+
+  test "each filterable column has a template for its value" do
+    get madmin_posts_path
+    templates = css_select("#filters template[data-filters-target=value]").map { |template| template["data-column"] }
+    assert_equal css_select("#filters .filter-rows select[name='filters[][column]'] option").map { |option| option["value"] }, templates
+    assert_select "#filters template[data-column=state] option", text: "archived"
+    assert_select "#filters template[data-column=user] select[data-controller=select]"
+    assert_select "#filters template[data-column=created_at] input[type=datetime-local]"
+  end
+
+  test "polymorphic associations and ones without an index page can't be filtered" do
+    get madmin_comments_path
+    assert_select "#filters select[name='filters[][column]'] option[value=user]"
+    assert_select "#filters select[name='filters[][column]'] option[value=commentable]", count: 0
+
+    unrouted = Class.new(Madmin::Resource) do
+      model User::Profile
+      attribute :user
+    end
+    unrouted.get_attribute(:user).field.define_singleton_method(:associated_resource) { nil }
+    assert_empty unrouted.filterable_attributes
+  end
+
   test "filter: false hides a column" do
     get madmin_posts_path
     assert_select "#filters select[name='filters[][column]'] option[value=created_at]"
@@ -179,6 +229,17 @@ class FiltersTest < ActionDispatch::IntegrationTest
     get madmin_users_path(filters: filters)
     assert_response :success
     assert_equal expected.map(&:id).sort, listed_ids.sort, "filters: #{filters}"
+  end
+
+  def assert_posts_filtered(expected, filter)
+    get madmin_posts_path(filters: [{value: ""}.merge(filter)])
+    assert_response :success
+    assert_equal expected.map(&:title).sort, listed_titles.sort
+  end
+
+  # Posts have friendly ids, so their links end with the title
+  def listed_titles
+    css_select("tbody td.actions a:first-child").map { |link| CGI.unescapeURIComponent(link["href"].split("/").last) }
   end
 
   def listed_ids

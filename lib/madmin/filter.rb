@@ -9,7 +9,8 @@ module Madmin
       date: %w[eq gte lte blank].freeze,
       datetime: %w[gte lte blank].freeze,
       boolean: %w[true false].freeze,
-      array: %w[includes].freeze
+      array: %w[includes].freeze,
+      select: %w[eq blank present].freeze
     }.freeze
 
     WITHOUT_VALUE = %w[blank present true false].freeze
@@ -19,15 +20,14 @@ module Madmin
 
     attr_reader :field, :operator, :value
 
-    # Skips conditions for unknown columns or operators, and values that don't
-    # cast to the column's type
+    # Skips conditions for unknown columns, operators or choices, and values
+    # that don't cast to the column's type
     def self.from_params(resource, params)
       params.map { |param| new(resource.get_attribute(param[:column].to_s.to_sym)&.field, param[:operator].to_s, param[:value].to_s) }.select(&:valid?)
     end
 
-    # A new row in the filters form, for the first filterable column
-    def self.blank(resource)
-      field = resource.filterable_attributes.first.field
+    # A new row in the filters form, for the first filterable column unless given one
+    def self.blank(resource, field = resource.filterable_attributes.first.field)
       new(field, OPERATORS.fetch(field.filter_type).first, "")
     end
 
@@ -41,6 +41,11 @@ module Madmin
       field.attribute_name.to_s
     end
 
+    # The database column, which has another name than the attribute for associations
+    def db_column
+      field.filter_column
+    end
+
     def type
       field.filter_type
     end
@@ -51,24 +56,24 @@ module Madmin
 
     def valid?
       field&.filter_type.present? && OPERATORS[type].include?(operator) &&
-        (!value? || (matching_operator? ? value.present? : typed_value.present?))
+        (!value? || (matching_operator? ? value.present? : typed_value.present? && known_choice?))
     end
 
     def apply(scope)
-      attribute = scope.arel_table[column]
+      attribute = scope.arel_table[db_column]
 
       case operator
       when "contains" then scope.where(as_text(attribute).matches("%#{escaped_value}%"))
       when "starts_with" then scope.where(as_text(attribute).matches("#{escaped_value}%"))
-      when "eq" then scope.where(column => typed_value)
+      when "eq" then scope.where(db_column => typed_value)
       when "gt" then scope.where(attribute.gt(typed_value))
       when "gte" then scope.where(attribute.gteq(typed_value))
       when "lt" then scope.where(attribute.lt(typed_value))
       when "lte" then scope.where(attribute.lteq(typed_value))
-      when "blank" then scope.where(column => blank_values)
-      when "present" then scope.where.not(column => blank_values)
-      when "true" then scope.where(column => true)
-      when "false" then scope.where(column => false)
+      when "blank" then scope.where(db_column => blank_values)
+      when "present" then scope.where.not(db_column => blank_values)
+      when "true" then scope.where(db_column => true)
+      when "false" then scope.where(db_column => false)
       when "includes" then scope.where(Arel::Nodes.build_quoted(typed_value).eq(Arel::Nodes::NamedFunction.new("ANY", [attribute])))
       end
     end
@@ -87,12 +92,17 @@ module Madmin
 
     # Arrays filter by their elements
     def value_type
-      attribute_type = field.model.type_for_attribute(column)
+      attribute_type = field.model.type_for_attribute(db_column)
       (type == :array) ? attribute_type.subtype : attribute_type
     end
 
     def matching_operator?
       MATCHING_OPERATORS.include?(operator)
+    end
+
+    # Choices loaded from a path aren't all known here
+    def known_choice?
+      type != :select || field.filter_options_path.present? || field.filter_options(value).any? { |_, choice| choice.to_s == value }
     end
 
     def uuid?

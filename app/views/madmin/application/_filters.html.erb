@@ -20,6 +20,9 @@
       <% Madmin::Filter::OPERATORS.each_key do |type| %>
         <template data-filters-target="operators" data-filter-type="<%= type %>"><%= options_for_select(filter_operator_options(type)) %></template>
       <% end %>
+      <% resource.filterable_attributes.each do |attribute| %>
+        <template data-filters-target="value" data-column="<%= attribute.name %>"><%= filter_value_field(Madmin::Filter.blank(resource, attribute.field)) %></template>
+      <% end %>
 
       <div class="filters-footer">
         <button type="button" class="btn btn-link" data-action="filters#add"><%= t("madmin.filters.add") %></button>

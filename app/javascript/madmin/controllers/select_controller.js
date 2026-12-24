@@ -164,6 +164,7 @@ export default class extends Controller {
     this.input.className = "combobox-input"
     this.input.autocomplete = "off"
     this.input.setAttribute("role", "combobox")
+    if (this.element.ariaLabel) this.input.ariaLabel = this.element.ariaLabel
     this.input.setAttribute("aria-autocomplete", "list")
     this.input.setAttribute("aria-expanded", "false")
     this.input.addEventListener("focus", () => this.focus())

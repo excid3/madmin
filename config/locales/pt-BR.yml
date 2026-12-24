@@ -89,3 +89,7 @@ pt-BR:
           "false": é falso
         array:
           includes: inclui
+        select:
+          eq: é igual a
+          blank: está vazio
+          present: não está vazio

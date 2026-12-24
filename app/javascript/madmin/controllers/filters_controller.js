@@ -1,9 +1,9 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Adds and removes index filter rows. When the column changes, the row gets
-// that column's operators and input type from the server-rendered markup
+// that column's operators and value field from the server-rendered markup
 export default class extends Controller {
-  static targets = ["rows", "row", "operators"]
+  static targets = ["rows", "row", "operators", "value"]
 
   add() {
     this.rowsTarget.append(this.rowTarget.content.cloneNode(true))
@@ -18,18 +18,16 @@ export default class extends Controller {
     const row = event.target.closest("[data-filter-row]")
     const column = event.target.selectedOptions[0]
     const operator = row.querySelector("[name='filters[][operator]']")
-    const value = row.querySelector("[name='filters[][value]']")
     const operators = this.operatorsTargets.find(template => template.dataset.filterType == column.dataset.filterType)
+    const value = this.valueTargets.find(template => template.dataset.column == column.value)
 
     operator.replaceChildren(operators.content.cloneNode(true))
-    value.type = column.dataset.inputType
-    value.step = value.type == "number" ? "any" : ""
-    value.value = ""
+    row.querySelector("[data-filter-value]").replaceChildren(value.content.cloneNode(true))
     this.changeOperator({ target: operator })
   }
 
   changeOperator(event) {
     const row = event.target.closest("[data-filter-row]")
-    row.querySelector("[name='filters[][value]']").hidden = "withoutValue" in event.target.selectedOptions[0].dataset
+    row.querySelector("[data-filter-value]").hidden = "withoutValue" in event.target.selectedOptions[0].dataset
   }
 }
