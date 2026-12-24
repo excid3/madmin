@@ -98,11 +98,11 @@ class CsvExportTest < ActionDispatch::IntegrationTest
 
   test "text that a spreadsheet would run as a formula is escaped" do
     @alpha.update!(title: "=HYPERLINK(\"https://example.com\")")
-    @beta.update!(title: "+1 (555) 010-0100")
+    @beta.update!(title: "+1-555-0100")
+    Post.create!(title: "-1,234.50", user: @user)
 
     titles = export(madmin_posts_path(format: :csv))["Title"]
-    assert_includes titles, "'=HYPERLINK(\"https://example.com\")"
-    assert_includes titles, "+1 (555) 010-0100"
+    assert_equal ["'=HYPERLINK(\"https://example.com\")", "'+1-555-0100", "-1,234.50"].sort, titles.sort
   end
 
   test "names polymorphic records" do
@@ -166,6 +166,33 @@ class CsvExportTest < ActionDispatch::IntegrationTest
     with_authorized(->(action, record) { action != :export }) { get madmin_posts_path(format: :csv) }
     assert_response :forbidden
     assert_empty queries.grep(/FROM .posts./)
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
+  test "follows the Accept header when it lists CSV after an unknown type" do
+    headers = {"Accept" => "application/xml, text/csv"}
+    get madmin_posts_path, headers: headers
+    assert_response :success
+    assert_equal "text/csv; charset=utf-8", response.headers["Content-Type"]
+
+    with_authorized(->(action, record) { action != :export }) do
+      get madmin_posts_path, headers: headers
+      assert_response :forbidden
+
+      get madmin_posts_path, headers: {"Accept" => "text/html, text/csv"}
+      assert_response :success
+      assert_select "h1", "Posts"
+    end
+  end
+
+  test "batches stay out of the query cache" do
+    cached = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| cached << event.payload[:sql] if event.payload[:cached] }
+    Post.cache do
+      2.times { Madmin::PostsController.new.send(:export_batches, Post.all).to_a }
+    end
+    assert_empty cached.grep(/posts.\.\*/)
   ensure
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end

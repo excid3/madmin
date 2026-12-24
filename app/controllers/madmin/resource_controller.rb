@@ -12,11 +12,12 @@ module Madmin
     before_action :set_paper_trail_whodunnit, if: -> { respond_to?(:set_paper_trail_whodunnit, true) }
 
     def index
-      @page, @records = paginate_collection(scoped_resources) unless request.format.csv?
+      enforce_export if export_requested?
 
       respond_to do |format|
-        format.html
+        format.html { load_page }
         format.json {
+          load_page
           render json: @records.map { |r| {name: @resource.display_name(r), id: r.id} }
         }
         format.csv { export_csv }
@@ -112,10 +113,24 @@ module Madmin
       paginate(collection, page: params[:page], per_page: Madmin::Page.per_page_for(params[:per_page]), countless: resource.countless?)
     end
 
+    def load_page
+      @page, @records = paginate_collection(scoped_resources)
+    end
+
+    # Whether `index` will respond with the CSV, which the first type in the
+    # Accept header doesn't always tell
+    def export_requested?
+      request.negotiate_mime([Mime[:html], Mime[:json], Mime[:csv]]) == Mime[:csv]
+    end
+
+    # Runs before `respond_to`, since the refusal has a response type of its own
+    def enforce_export
+      raise Madmin::NotAuthorized if resource.exportable? && !authorized?(:export, resource.model)
+    end
+
     # Sends every record the index lists, on all of its pages, as a CSV file
     def export_csv
       return head(:not_acceptable) unless resource.exportable?
-      raise Madmin::NotAuthorized unless authorized?(:export, resource.model)
 
       send_data Madmin::CsvExport.new(resource, export_batches(scoped_resources)).to_csv,
         filename: "#{resource.model.model_name.plural.dasherize}-#{Date.current}.csv",
@@ -136,7 +151,8 @@ module Madmin
       ids = (collection.eager_loading? ? collection : collection.except(:includes)).pluck(collection.klass.arel_table[key]).uniq
 
       ids.each_slice(size) do |slice|
-        records = collection.unscope(:order, :limit, :offset).where(key => slice).index_by(&:id)
+        # The query cache would keep the rows of every batch until the export is done
+        records = collection.klass.uncached { collection.unscope(:order, :limit, :offset).where(key => slice).index_by(&:id) }
         yield records.values_at(*slice).compact
       end
     end

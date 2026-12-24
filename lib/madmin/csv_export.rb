@@ -12,8 +12,9 @@ module Madmin
     # Spreadsheets run text that starts with these as a formula
     FORMULA = /\A[=+\-@\t\r\n＝＋－＠]/
 
-    # Numbers and phone numbers, which are safe to start with a sign
-    SIGNED_NUMBER = /\A[+-][\d\s().,-]*\z/
+    # Safe to start with a sign, unlike a phone number such as +1-555-0100,
+    # which a spreadsheet would calculate
+    SIGNED_NUMBER = /\A[+-]\d[\d.,]*\z/
 
     # `batches` yields groups of records
     def initialize(resource, batches)
