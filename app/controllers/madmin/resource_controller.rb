@@ -43,7 +43,7 @@ module Madmin
     def create
       @record = resource.model.new
       if save_record(resource_params)
-        redirect_to resource.show_path(@record)
+        redirect_to resource.show_path(@record), notice: t("madmin.flash.created", name: resource.friendly_name)
       else
         render :new, status: :unprocessable_entity
       end
@@ -54,7 +54,7 @@ module Madmin
 
     def update
       if save_record(resource_params)
-        redirect_to resource.show_path(@record)
+        redirect_to resource.show_path(@record), notice: t("madmin.flash.updated", name: resource.friendly_name)
       else
         render :edit, status: :unprocessable_entity
       end
@@ -62,7 +62,7 @@ module Madmin
 
     def destroy
       if @record.destroy
-        redirect_to resource.index_path, status: :see_other
+        redirect_to resource.index_path, notice: t("madmin.flash.destroyed", name: resource.friendly_name), status: :see_other
       else
         destroy_failed destroy_errors
       end

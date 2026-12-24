@@ -28,6 +28,9 @@ ja:
         one: 送信内容にエラーが 1 件あります。
         other: 送信内容にエラーが %{count} 件あります。
     flash:
+      created: "%{name} を作成しました。"
+      updated: "%{name} を更新しました。"
+      destroyed: "%{name} を削除しました。"
       readonly: "%{name} は読み取り専用です。"
       destroy_failed: "%{name} を削除できませんでした。"
       destroy_restricted: "他のレコードが依存しているため、%{name} を削除できませんでした。"

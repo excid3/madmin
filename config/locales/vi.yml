@@ -28,6 +28,9 @@ vi:
         one: Thông tin bạn nhập có 1 lỗi
         other: Thông tin bạn nhập có %{count} lỗi
     flash:
+      created: "Đã tạo %{name}"
+      updated: "Đã cập nhật %{name}"
+      destroyed: "Đã xóa %{name}"
       readonly: "%{name} ở chế độ chỉ đọc"
       destroy_failed: "Không thể xóa %{name}"
       destroy_restricted: "Không thể xóa %{name} vì có bản ghi khác phụ thuộc vào bản ghi này"
