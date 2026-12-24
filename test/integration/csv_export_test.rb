@@ -123,7 +123,6 @@ class CsvExportTest < ActionDispatch::IntegrationTest
       "eager_load" => -> { Post.eager_load(:comments).order(title: :desc) },
       "references" => -> { Post.includes(:user).references(:user).order(title: :desc) },
       "joins" => -> { Post.joins(:user).order(title: :desc) },
-      "distinct" => -> { Post.distinct.order(title: :desc) },
       "custom select" => -> { Post.select("posts.*, LOWER(title) AS sort_title").order("sort_title DESC") },
       "limit" => -> { Post.order(title: :desc).limit(7) },
       "array" => -> { Post.order(title: :desc).to_a }
@@ -133,6 +132,13 @@ class CsvExportTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal [2, 2, 2, 1], Madmin::PostsController.new.send(:export_batches, Post.all, size: 2).map(&:size)
+  end
+
+  # Comments, because PostgreSQL can't compare the json column of posts
+  test "distinct records are exported in one batch" do
+    2.times { |i| Comment.create!(body: "Comment #{i}", user: @user, commentable: @beta) }
+    batches = Madmin::CommentsController.new.send(:export_batches, Comment.distinct.order(:body), size: 1).to_a
+    assert_equal [["Comment 0", "Comment 1"]], batches.map { |batch| batch.map(&:body) }
   end
 
   test "polymorphic includes are preloaded" do
