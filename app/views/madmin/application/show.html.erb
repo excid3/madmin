@@ -12,8 +12,8 @@
       <%= instance_exec(@record, &action) %>
     <% end %>
     <% unless resource.readonly? %>
-      <%= link_to t("madmin.actions.edit"), resource.edit_path(@record), class: "btn btn-secondary" if authorized?(:update, @record) %>
-      <%= button_to t("madmin.actions.delete"), resource.show_path(@record), method: :delete, data: { turbo_confirm: resource.delete_confirmation(@record) }, class: "btn btn-danger" if authorized?(:destroy, @record) %>
+      <%= link_to t("madmin.actions.edit"), resource.edit_path(@record), class: "btn btn-secondary" if changeable?(:update, @record) %>
+      <%= button_to t("madmin.actions.delete"), resource.show_path(@record), method: :delete, data: { turbo_confirm: resource.delete_confirmation(@record) }, class: "btn btn-danger" if changeable?(:destroy, @record) %>
     <% end %>
   </div>
 </header>

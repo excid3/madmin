@@ -45,7 +45,7 @@ module Madmin
       private
 
       def permitted_fields(action)
-        (without_skipped(resource.permitted_params_for(action)) + DEFAULT_ATTRIBUTES).uniq
+        (without_skipped(resource.permitted_params_for(action), action) + DEFAULT_ATTRIBUTES).uniq
       end
 
       def skipped_fields

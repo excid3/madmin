@@ -12,7 +12,7 @@
   <% end %>
   </template>
 
-    <%= form.fields_for field.attribute_name do |nested_form| %>
+    <%= form.fields_for field.attribute_name, editable_nested_records(field, record) do |nested_form| %>
       <%= render(
         partial: field.to_partial_path('fields'),
         locals: {
@@ -23,6 +23,6 @@
   <% end %>
 
   <%= content_tag :div, class: '', data: { target:"nested-form.links" } do %>
-    <%= link_to t("madmin.nested_form.add_new"), "#",  data: { action: "click->nested-form#add_association" } %>
+    <%= link_to t("madmin.nested_form.add_new"), "#",  data: { action: "click->nested-form#add_association" } if authorized?(:create, field.to_model) %>
   <% end %>
 </div>

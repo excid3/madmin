@@ -16,12 +16,6 @@ module Madmin
         {attribute_name => %i[type value]}
       end
 
-      def links_allowed?(record, value, &accessible)
-        return true if !value.is_a?(::ActiveRecord::Base) || value == record.public_send(attribute_name)
-
-        reachable?(value.class.all, value.class.primary_key, accessible) { [value.id] }
-      end
-
       def cast(value)
         GlobalID::Locator.locate(value[:value])
       end
