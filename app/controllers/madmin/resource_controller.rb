@@ -4,9 +4,9 @@ module Madmin
   class ResourceController < Madmin::ApplicationController
     include SortHelper
 
-    before_action :set_record, except: [:index, :new, :create]
+    before_action :set_record, except: [:index, :new, :create], unless: :bulk_action
     before_action :enforce_authorization
-    before_action :enforce_readonly, only: [:new, :create, :edit, :update, :destroy]
+    before_action :enforce_readonly, only: [:new, :create, :edit, :update, :destroy, :bulk_destroy]
 
     # Assign current_user for paper_trail gem
     before_action :set_paper_trail_whodunnit, if: -> { respond_to?(:set_paper_trail_whodunnit, true) }
@@ -61,7 +61,74 @@ module Madmin
       destroy_failed t("madmin.flash.destroy_restricted", name: resource.friendly_name)
     end
 
+    def bulk_destroy
+      run_bulk_action { |record| record.destroy }
+    end
+
     private
+
+    # Yields each record selected on the index, then returns there with a count
+    # of the records that changed and the ones that didn't. Records are skipped
+    # when the user isn't authorized for the action, and count as unchanged when
+    # the block returns false or the record can't be saved or deleted.
+    #
+    #   def bulk_publish
+    #     run_bulk_action { |post| post.update(state: :published) }
+    #   end
+    def run_bulk_action
+      ids = bulk_ids
+      changed = 0
+
+      # Looked up like the index, so ids from elsewhere are never reached
+      ids.each_slice(1000) do |batch|
+        scoped_resources.where(resource.model.primary_key => batch).to_a.uniq.each do |record|
+          changed += 1 if bulk_allowed?(bulk_action, record) && yield(record)
+        rescue ::ActiveRecord::RecordInvalid, ::ActiveRecord::RecordNotSaved, ::ActiveRecord::RecordNotDestroyed,
+          ::ActiveRecord::DeleteRestrictionError, ::ActiveRecord::InvalidForeignKey
+          next
+        end
+      end
+
+      unchanged = ids.size - changed
+      done, failed = (bulk_action == :destroy) ? [:deleted, :not_deleted] : [:updated, :not_updated]
+      flash[:notice] = t("madmin.bulk.#{done}", count: changed) if changed > 0
+      flash[:alert] = t("madmin.bulk.#{failed}", count: unchanged) if unchanged > 0
+      redirect_to resource.index_path(bulk_index_params), status: :see_other
+    end
+
+    # The checked ids, or with `all`, the ids of every record matching the
+    # index's scope, search and filters. Read up front, so changing a record
+    # can't move others in or out of the selection
+    def bulk_ids
+      return Array.wrap(params[:ids]).map(&:to_s).uniq if params[:all].blank?
+
+      records = scoped_resources
+      records = records.unscope(:order) unless records.limit_value
+      records.ids.uniq
+    end
+
+    # The index params the bulk form carries, to return to the same list
+    def bulk_index_params
+      request.request_parameters.slice("scope", "q", "sort", "direction", "per_page", "filters")
+    end
+
+    # The bulk action being requested, like :publish for `bulk_publish`
+    def bulk_action
+      resource.bulk_actions.find { |name| action_name == "bulk_#{name}" }
+    end
+
+    # Bulk actions with a route that the user can do to any of the records on the page
+    def available_bulk_actions
+      @available_bulk_actions ||= resource.routed_bulk_actions.select do |name|
+        @records.any? { |record| bulk_allowed?(name, record) }
+      end
+    end
+    helper_method :available_bulk_actions
+
+    def bulk_allowed?(name, record)
+      return false if name == :destroy && resource.readonly_for?(record)
+      allowed?(name, record)
+    end
 
     def destroy_failed(message)
       redirect_back_or_to resource.index_path, alert: message, status: :see_other
@@ -171,13 +238,17 @@ module Madmin
     helper_method :filters
 
     def enforce_authorization
-      action = {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
-      raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
+      # Bulk actions work on the index's records, and ask about each one as they run
+      action = bulk_action ? :index : {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
+      raise Madmin::NotAuthorized unless allowed?(action, @record || resource.model)
+    end
+
+    def allowed?(action, record)
+      return false unless authorized?(action, record)
 
       # An attachment belongs to its record, so changing it is changing the record
-      if @record.is_a?(::ActiveStorage::Attachment) && [:update, :destroy].include?(action)
-        raise Madmin::NotAuthorized unless authorized?(:update, @record.record)
-      end
+      return true unless record.is_a?(::ActiveStorage::Attachment) && [:update, :destroy].include?(action)
+      authorized?(:update, record.record)
     end
 
     def enforce_readonly

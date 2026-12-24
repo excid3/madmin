@@ -325,6 +325,57 @@ class PostResource < Madmin::Resource
 end
 ```
 
+### Bulk Actions
+
+Bulk actions run on the records checked on the **index** page. Once a whole page is checked, "Select all" extends that to every record matching the current scope, search and filters.
+
+Deleting is built in. Draw its route to turn it on:
+
+```ruby
+resources :posts do
+  delete :bulk_destroy, on: :collection
+end
+```
+
+For your own, name the action in the resource, draw a route with `bulk_` in front of the name, and add that action to the controller:
+
+```ruby
+class PostResource < Madmin::Resource
+  bulk_action :publish
+end
+```
+
+```ruby
+resources :posts do
+  patch :bulk_publish, on: :collection
+end
+```
+
+```ruby
+module Madmin
+  class PostsController < Madmin::ResourceController
+    def bulk_publish
+      run_bulk_action { |post| post.update(state: :published) }
+    end
+  end
+end
+```
+
+`run_bulk_action` yields each selected record, then returns to the index with a count of the records that changed. A record counts as not updated when the block returns `false` or `nil`, when it can't be saved or deleted, or when [`authorized?(:publish, record)`](docs/authorization.md) refuses it. The rest still go through. Everything runs during the request, so for slow work enqueue a job for each record in the block.
+
+A button only shows once its route is drawn. Change its label with the `madmin.bulk_actions.post.publish` or `madmin.bulk_actions.publish` translation, and its confirmation by overriding `bulk_action_confirmation`:
+
+```ruby
+class PostResource < Madmin::Resource
+  # %{count} is replaced with the number of selected records. Return nil to skip the confirmation.
+  def self.bulk_action_confirmation(name)
+    (name == :publish) ? "Publish %{count} posts and email subscribers?" : super
+  end
+end
+```
+
+Resources for models without a database table have to override `bulk_ids` and `run_bulk_action` in their controller.
+
 ## Extending Madmin
 
 Madmin runs `ActiveSupport` load hooks on its core classes so you can extend them from an initializer without reopening or monkey patching them. This is the recommended way for engines and gems to add behavior to Madmin.

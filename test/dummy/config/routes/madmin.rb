@@ -10,8 +10,14 @@ namespace :madmin do
   resources :habtms
   resources :teams
   resources :users
-  resources :comments
+  resources :comments do
+    delete :bulk_destroy, on: :collection
+  end
   resources :posts do
+    collection do
+      patch :bulk_publish
+      delete :bulk_destroy
+    end
     member do
       patch :draft
       patch :publish

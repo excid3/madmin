@@ -1,6 +1,7 @@
 ### Unreleased
 
 * Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations
+* Add bulk actions to index pages. Checkboxes select individual records or the whole page, and "Select all" extends that to every record matching the current scope, search and filters. Turn on deleting per resource by drawing its route, `delete :bulk_destroy, on: :collection`, and add your own with `bulk_action :publish`, which calls `bulk_publish` in the resource's controller. Records that are refused or can't be changed are skipped and counted in an alert. Index views copied into your app need the new checkboxes and `bulk_actions` partial. Adds the `madmin.bulk` translations
 
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421

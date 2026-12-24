@@ -7,6 +7,7 @@ module Madmin
     class_attribute :attributes, default: ActiveSupport::OrderedHash.new
     class_attribute :member_actions, default: []
     class_attribute :collection_actions, default: []
+    class_attribute :bulk_actions, default: [:destroy]
     class_attribute :scopes, default: []
     class_attribute :menu_options, instance_reader: false
 
@@ -15,6 +16,7 @@ module Madmin
         base.attributes = attributes.dup
         base.member_actions = member_actions.dup
         base.collection_actions = collection_actions.dup
+        base.bulk_actions = bulk_actions.dup
         base.scopes = scopes.dup
         super
       end
@@ -131,10 +133,16 @@ module Madmin
       # Whether a route is drawn for the given action on this resource's controller
       # For example: PostResource.route?(:destroy)
       def route?(action)
-        controller = "madmin/#{model.model_name.collection}"
-        Rails.application.routes.routes.any? do |route|
-          route.defaults[:controller] == controller && route.defaults[:action] == action.to_s
-        end
+        find_route(action).present?
+      end
+
+      def bulk_action_path(name)
+        route_path([:madmin, route_namespace, model], action: :"bulk_#{name}")
+      end
+
+      # The HTTP method the bulk action's route is drawn with, like "patch"
+      def bulk_action_method(name)
+        find_route("bulk_#{name}").verb.split("|").first.downcase
       end
 
       def becomes(record)
@@ -209,6 +217,35 @@ module Madmin
 
       def collection_action(&block)
         collection_actions << block
+      end
+
+      # Adds a button for the records checked on the index. It calls `bulk_<name>`
+      # on the resource's controller and shows once that route is drawn:
+      # `resources :posts do patch :bulk_publish, on: :collection end`
+      #
+      # :destroy is built in and only needs its route
+      def bulk_action(name)
+        self.bulk_actions |= [name.to_sym]
+      end
+
+      # Bulk actions to offer, with deleting last
+      def routed_bulk_actions
+        bulk_actions.select { |name| route?("bulk_#{name}") }.partition { |name| name != :destroy }.flatten
+      end
+
+      # Looks up madmin.bulk_actions.<param_key>.<name>, then
+      # madmin.bulk_actions.<name> in I18n, falling back to the humanized name.
+      # Override for custom labels.
+      def bulk_action_label(name)
+        defaults = [:"madmin.bulk_actions.#{name}", (:"madmin.actions.delete" if name == :destroy), name.to_s.humanize]
+        I18n.t("madmin.bulk_actions.#{param_key}.#{name}", default: defaults.compact)
+      end
+
+      # Override for custom wording, where %{count} is replaced with the number
+      # of selected records. Return nil to skip the confirmation.
+      def bulk_action_confirmation(name)
+        key = (name == :destroy) ? "madmin.bulk.confirm_delete" : "madmin.bulk.confirm"
+        I18n.t(key, action: bulk_action_label(name), count: "%{count}")
       end
 
       def field_for_type(type)
@@ -372,11 +409,18 @@ module Madmin
         model
         route_namespace
         menu_options
-        Ractor.make_shareable([attributes, scopes, member_actions, collection_actions, @menu_options])
+        Ractor.make_shareable([attributes, scopes, member_actions, collection_actions, bulk_actions, @menu_options])
         self
       end
 
       private
+
+      def find_route(action)
+        controller = "madmin/#{model.model_name.collection}"
+        Rails.application.routes.routes.find do |route|
+          route.defaults[:controller] == controller && route.defaults[:action] == action.to_s
+        end
+      end
 
       def model_attribute_types
         model.try(:attribute_types) || {}

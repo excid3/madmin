@@ -49,6 +49,9 @@ class PostResource < Madmin::Resource
     link_to "Export CSV", main_app.madmin_posts_path(format: :csv), class: "btn btn-secondary"
   end
 
+  # Calls bulk_publish in Madmin::PostsController for the records checked on the index
+  bulk_action :publish
+
   # Uncomment this to customize the display name of records in the admin area.
   # def self.display_name(record)
   #   record.name
