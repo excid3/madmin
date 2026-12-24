@@ -72,6 +72,22 @@ class FormVisibilityTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "permitted_params overrides without an action still work" do
+    PostResource.define_singleton_method(:permitted_params) { super() - [:title] }
+
+    get new_madmin_post_path
+    assert_response :success
+    patch madmin_post_path(posts(:one)), params: {post: {state: "archived"}}
+    assert_equal "archived", posts(:one).reload.state
+    assert_unpermitted(:title) { patch madmin_post_path(posts(:one)), params: {post: {title: "Changed"}} }
+
+    get edit_madmin_user_path(users(:one))
+    patch madmin_user_path(users(:one)), params: {user: {posts_attributes: {"0" => {state: "draft"}}}}
+    assert_response :unprocessable_entity
+  ensure
+    PostResource.singleton_class.remove_method(:permitted_params)
+  end
+
   private
 
   def with_attribute(resource, name, **options)

@@ -3,7 +3,7 @@
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
-* Permit params by the form being saved. `edit: false` only hid a field, so a crafted request could still change it, and `form: false, new: true` showed a field without saving it. The same goes for `new: false`, `form: false, edit: true` and fields in nested forms. If you override `Resource.permitted_params`, accept its new optional argument: `def self.permitted_params(action = :form)`
+* Permit params by the form being saved. `edit: false` only hid a field, so a crafted request could still change it, and `form: false, new: true` showed a field without saving it. The same goes for `new: false`, `form: false, edit: true` and fields in nested forms. Existing overrides of `Resource.permitted_params` still work, but permit the same params on every form until they accept the action: `def self.permitted_params(action = :form)` #424
 
 ### 3.4.2
 

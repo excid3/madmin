@@ -102,11 +102,11 @@ module Madmin
     end
 
     def resource_params
-      cast_fields params.require(resource.param_key).permit(*resource.permitted_params(form_action))
+      cast_fields params.require(resource.param_key).permit(*resource.permitted_params_for(form_action))
     end
 
     def new_resource_params
-      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params(form_action))
+      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params_for(form_action))
     end
 
     # The action whose form decides which params are permitted. Custom actions
