@@ -258,6 +258,18 @@ class BookResource < Madmin::Resource
 end
 ```
 
+### Formatting Values
+
+Change how a value is displayed on the index and show pages with `format`, a lambda that can use any view helper:
+
+```ruby
+class BookResource < Madmin::Resource
+  attribute :discount, format: ->(value) { number_to_percentage(value, precision: 0) }
+end
+```
+
+It can also take the record as a second argument. See [Resources](docs/resources.md#formatting-values).
+
 ### Nested Forms
 
 Use `:nested_has_many` or `:nested_has_one` to edit associated records inside the parent's form. The model needs `accepts_nested_attributes_for`, with `allow_destroy: true` for the Remove link to work, and the associated model needs a resource. Use `skip` to leave out attributes of the associated resource:
