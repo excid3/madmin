@@ -76,7 +76,12 @@ module Madmin
         association = model.try(:reflect_on_association, attribute_name)
         return false if association.nil? || association.polymorphic? || !super
 
-        [nil, associated_class.primary_key].include?(association.options[:primary_key]&.to_s) && !!associated_resource&.route?(:index)
+        [nil, associated_class.primary_key].include?(association.options[:primary_key]&.to_s) && routed_index?
+      end
+
+      # The path helper can exist for other actions, and a route named with `as:` lacks it
+      def routed_index?
+        associated_resource&.route?(:index) && index_path.present?
       end
     end
   end

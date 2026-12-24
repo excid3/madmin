@@ -207,6 +207,24 @@ class FiltersTest < ActionDispatch::IntegrationTest
     assert_empty field.filter_options("")
   end
 
+  test "select filters on a string column count an empty string as empty" do
+    choices = Class.new(Madmin::Field) do
+      def self.filter_type = :select
+
+      def filter_options(value) = [["ABC", "abc"]]
+    end
+    resource = Class.new(Madmin::Resource) do
+      model User
+      attribute :token, field: choices
+    end
+    @chris.update!(token: "abc")
+    @other.update!(token: "")
+
+    blank, present = Madmin::Filter.from_params(resource, [{column: "token", operator: "blank"}, {column: "token", operator: "present"}])
+    assert_equal [@other], blank.apply(User.all).to_a
+    assert_equal [@chris], present.apply(User.all).to_a
+  end
+
   test "select filters on a boolean column accept false" do
     yes_no = Class.new(Madmin::Field) do
       def self.filter_type = :select
@@ -240,8 +258,13 @@ class FiltersTest < ActionDispatch::IntegrationTest
     # The path helper still exists for the other actions
     UserResource.define_singleton_method(:route?) { |action| action != :index && super(action) }
     refute PostResource.get_attribute(:user).field.filter_type
-  ensure
     UserResource.singleton_class.remove_method(:route?)
+
+    # The index is routed under another name, like `resources :users, as: :members`
+    UserResource.define_singleton_method(:index_path) { |*| raise Madmin::MissingRoute }
+    refute PostResource.get_attribute(:user).field.filter_type
+  ensure
+    [:route?, :index_path].each { |name| UserResource.singleton_class.remove_method(name) if UserResource.singleton_methods(false).include?(name) }
   end
 
   test "filter: false hides a column" do

@@ -118,8 +118,12 @@ module Madmin
     end
 
     def blank_values
-      # UUIDs cast "" to NULL, which would match nothing
-      (type == :string && !uuid?) ? [nil, ""] : nil
+      text_column? ? [nil, ""] : nil
+    end
+
+    # Whether the column can hold "". UUIDs cast it to NULL, which would match nothing
+    def text_column?
+      (type == :select) ? value_type.type.in?([:string, :text, :citext]) : type == :string && !uuid?
     end
   end
 end

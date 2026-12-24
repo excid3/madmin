@@ -39,7 +39,8 @@ module Madmin
           "LOWER(CAST(#{klass.quoted_table_name}.#{column_to_query(column)} AS CHAR(256))) LIKE ?"
         end
 
-        resources.where(attr.name => attr.field.associated_records.where(clauses.join(" OR "), *["%#{@query.downcase}%"] * clauses.size))
+        # A select in the association's scope would replace the key the subquery returns
+        resources.where(attr.name => attr.field.associated_records.unscope(:select).where(clauses.join(" OR "), *["%#{@query.downcase}%"] * clauses.size))
       end
     end
 

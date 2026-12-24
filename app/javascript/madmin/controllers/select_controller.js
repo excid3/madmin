@@ -127,6 +127,8 @@ export default class extends Controller {
     if (!option) {
       option = new Option(name, value)
       this.element.add(option)
+    } else if (value !== "") {
+      option.text = name // The page may only have had the id to label it with
     }
     option.selected = true
     this.changed()

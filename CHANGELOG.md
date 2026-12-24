@@ -1,7 +1,7 @@
 ### Unreleased
 
 * Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately #429
-* Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`. Apps that override the `_filter` or `_filters` partial need to copy the new `data-filter-value` markup #429
+* Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`. Apps that override the `_filter` or `_filters` partial need to copy both again: `_filter` renders the value with `filter_value_field` inside a `data-filter-value` element, and `_filters` has a `value` template for each column #429
 
 ### 3.5.0
 

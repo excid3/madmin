@@ -78,7 +78,7 @@ class SearchTest < ActiveSupport::TestCase
   test "searching an association follows its scope" do
     model = Class.new(Post) do
       def self.name = "Post"
-      belongs_to :admin_user, -> { where(admin: true) }, class_name: "User", foreign_key: :user_id
+      belongs_to :admin_user, -> { select(:id, :first_name).where(admin: true) }, class_name: "User", foreign_key: :user_id
       belongs_to :same_day_user, ->(post) { where(created_at: post.created_at) }, class_name: "User", foreign_key: :user_id
     end
     resource = search_resource(model, :admin_user)
