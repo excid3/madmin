@@ -41,6 +41,8 @@ Keep them in `Madmin::ApplicationController` rather than one resource's controll
 
 To make a rule for one model that covers both, compare the class: `(record.is_a?(Class) ? record : record.class) == Post`.
 
+[Bulk actions](../README.md#bulk-actions) ask for `:index`, then about each selected record by the action's own name: `:destroy` for `bulk_destroy` and `:publish` for `bulk_publish`. Refused records are skipped and counted in an alert, and the button is hidden when every record on the page is refused.
+
 Links and buttons for refused actions are hidden, and requests for them get a 403 page. Saving a record goes to its show page, so allow `:show` along with `:create` and `:update`.
 
 `authorized?` is also a helper, so your own buttons can use it:
@@ -69,7 +71,7 @@ Deleting a record still deletes its `dependent: :destroy` associations without a
 Receives an ActiveRecord relation and returns it narrowed to what the user can reach. `records.klass` is the model. Return `records` itself for no limit, which also skips the extra checks.
 
 - Index pages, search, filters and scopes only find these records.
-- Opening, changing or deleting any other record responds with 404.
+- Opening, changing or deleting any other record responds with 404. Bulk actions skip it.
 - `belongs_to` and polymorphic selects only offer these records. Requests that link to any other, or take one out of a `has_many`, get a 403 page. Links left as they are don't matter.
 
 Records are still named where a record the user can reach links to them, so a post shows its author's name either way. It's only a link when they can reach the author too.
