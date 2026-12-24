@@ -43,7 +43,7 @@ module Madmin
     def primary_key_template
       table_name = query_table_name(primary_key)
       column_name = column_to_query(primary_key)
-      "LOWER(CAST(#{table_name}.#{column_name} AS CHAR(256))) LIKE ?"
+      "LOWER(CAST(#{table_name}.#{column_name} AS CHAR(256))) = ?"
     end
 
     def searchable_fields(attr)
