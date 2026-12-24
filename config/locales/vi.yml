@@ -17,6 +17,7 @@ vi:
       new: Tạo
       remove: Gỡ bỏ
       cancel: Hủy
+      export: Xuất CSV
     search:
       placeholder: Tìm kiếm
     titles:
@@ -27,6 +28,9 @@ vi:
         one: Thông tin bạn nhập có 1 lỗi
         other: Thông tin bạn nhập có %{count} lỗi
     flash:
+      created: "Đã tạo %{name}"
+      updated: "Đã cập nhật %{name}"
+      destroyed: "Đã xóa %{name}"
       readonly: "%{name} ở chế độ chỉ đọc"
       destroy_failed: "Không thể xóa %{name}"
       destroy_restricted: "Không thể xóa %{name} vì có bản ghi khác phụ thuộc vào bản ghi này"
@@ -42,6 +46,9 @@ vi:
     missing_resource:
       message: "Không tìm thấy %{resource}."
       create_hint: "Chạy lệnh sau để tạo:"
+    not_authorized:
+      title: "Không có quyền"
+      message: "Bạn không có quyền thực hiện thao tác này."
     pagination:
       label: Phân trang
       previous: Trang trước
@@ -50,6 +57,26 @@ vi:
       range: "Hiển thị %{from}-%{to}"
       empty: Không tìm thấy bản ghi nào
       per_page: Số bản ghi mỗi trang
+    bulk:
+      select_page: Chọn tất cả trên trang này
+      select_record: "Chọn %{name}"
+      selected_html: "Đã chọn %{count}"
+      select_all: "Chọn tất cả %{count}"
+      clear: Bỏ chọn
+      confirm: "%{action}: áp dụng cho các bản ghi đã chọn (%{count})?"
+      confirm_delete: "Xóa các bản ghi đã chọn (%{count})? Không thể hoàn tác thao tác này."
+      deleted:
+        one: "Đã xóa %{count} bản ghi"
+        other: "Đã xóa %{count} bản ghi"
+      not_deleted:
+        one: "Không thể xóa %{count} bản ghi"
+        other: "Không thể xóa %{count} bản ghi"
+      updated:
+        one: "Đã cập nhật %{count} bản ghi"
+        other: "Đã cập nhật %{count} bản ghi"
+      not_updated:
+        one: "Không thể cập nhật %{count} bản ghi"
+        other: "Không thể cập nhật %{count} bản ghi"
     filters:
       button: "Bộ lọc"
       heading: "Hiển thị các bản ghi thỏa điều kiện"

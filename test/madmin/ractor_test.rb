@@ -24,7 +24,7 @@ class RactorTest < ActiveSupport::TestCase
     assert_shareable Madmin::Filter::OPERATORS, Madmin::Filter::WITHOUT_VALUE, Madmin::Filter::MATCHING_OPERATORS,
       Madmin::Page::PER_PAGE_OPTIONS, Madmin::FiltersHelper::FILTER_INPUT_TYPES
     Madmin.resources.each do |resource|
-      assert_shareable resource.attributes, resource.scopes, resource.member_actions, resource.collection_actions
+      assert_shareable resource.attributes, resource.scopes, resource.member_actions, resource.collection_actions, resource.bulk_actions
     end
   end
 

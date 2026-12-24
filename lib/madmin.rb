@@ -6,7 +6,9 @@ require "stimulus-rails"
 require "turbo-rails"
 
 module Madmin
+  autoload :Authorization, "madmin/authorization"
   autoload :CountlessPage, "madmin/countless_page"
+  autoload :CsvExport, "madmin/csv_export"
   autoload :Field, "madmin/field"
   autoload :Filter, "madmin/filter"
   autoload :GeneratorHelpers, "madmin/generator_helpers"
@@ -35,6 +37,7 @@ module Madmin
     autoload :HasOne, "madmin/fields/has_one"
     autoload :Integer, "madmin/fields/integer"
     autoload :Json, "madmin/fields/json"
+    autoload :Nested, "madmin/fields/nested"
     autoload :NestedHasMany, "madmin/fields/nested_has_many"
     autoload :NestedHasOne, "madmin/fields/nested_has_one"
     autoload :Password, "madmin/fields/password"
@@ -62,6 +65,10 @@ module Madmin
   end
 
   class MissingRoute < StandardError
+  end
+
+  # Raised when `authorized?` refuses an action. Shown as a 403 page
+  class NotAuthorized < StandardError
   end
 
   class << self
@@ -114,7 +121,7 @@ module Madmin
     end
 
     def resource_name_for(object)
-      if object.is_a? ::ActiveStorage::Attached
+      if defined?(::ActiveStorage::Attached) && object.is_a?(::ActiveStorage::Attached)
         "ActiveStorage::AttachmentResource"
       else
         "#{object.class.name}Resource"

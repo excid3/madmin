@@ -66,5 +66,6 @@ class Madmin::FieldTest < ActiveSupport::TestCase
     end
   ensure
     I18n.available_locales = original_locales
+    I18n.reload!
   end
 end

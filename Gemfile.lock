@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     madmin (3.5.0)
+      csv
       importmap-rails
       rails (>= 7.0.0)
       stimulus-rails
@@ -97,6 +98,7 @@ GEM
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
     crass (1.0.8)
+    csv (3.3.8)
     date (3.6.0)
     drb (2.2.3)
     erb (6.0.7)

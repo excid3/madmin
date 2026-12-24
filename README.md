@@ -73,7 +73,23 @@ class AuditLogResource < Madmin::Resource
 end
 ```
 
-The new, edit, and delete links are hidden for read-only resources, and any write actions redirect back to the referring page. An attachment belongs to its record, so writes to it are refused when either resource is read-only.
+The new, edit, and delete links are hidden for read-only resources, and the built-in create, update, delete and bulk delete actions redirect back to the referring page. An attachment belongs to its record, so these are refused for it when either resource is read-only.
+
+Actions you add yourself still run, so a read-only resource can offer the few that make sense. For example, admins might not edit users, but still resend their confirmation email:
+
+```ruby
+class UserResource < Madmin::Resource
+  def self.readonly?
+    true
+  end
+
+  member_action do |record|
+    button_to "Resend confirmation", main_app.resend_confirmation_madmin_user_path(record), class: "btn btn-secondary"
+  end
+end
+```
+
+This goes for [member actions](#member-actions), [collection actions](#collection-actions) and your own [bulk actions](#bulk-actions). Leave out the ones that shouldn't run.
 
 ### Large Tables
 
@@ -123,6 +139,24 @@ end
 ```
 
 Custom fields can offer a filter by returning `:string`, `:number`, `:date`, `:datetime` or `:boolean` from `self.filter_type`.
+
+### CSV Export
+
+Index pages have an Export CSV button that downloads every record in the list, on all pages, with the same columns, search, filters, scope and sorting.
+
+Cells hold the value itself rather than how the index displays it: text isn't truncated, currencies are plain numbers, associated records are written as their `display_name`, and `has_many` columns as a count. Text that a spreadsheet would run as a formula, like `=1+1` or the phone number `+1-555-0100`, gets a `'` in front. Custom fields can choose what to write with [`csv_value`](docs/custom_fields.md#csv-export).
+
+Resources that are `countless?`, or whose model has no table, don't have an export by default. Override `exportable?` to change that for a resource:
+
+```ruby
+class AuditLogResource < Madmin::Resource
+  def self.exportable?
+    false
+  end
+end
+```
+
+To decide it per user, check for `:export` in [`authorized?`](docs/authorization.md). The file is built during the request, so filter very large tables before exporting them.
 
 ### Resource Names
 
@@ -323,7 +357,7 @@ end
 
 Unlike `member_action`, blocks receive **no** arguments. Each block is `instance_exec`-ed on the index view context, so `link_to`, route helpers, `policy`, `current_user`, `params`, `resource`, and `@records` are all available. Multiple blocks render in registration order.
 
-Each block is responsible for its own authorization gating — if a button should be hidden for some users, guard it inside the block.
+Each block is responsible for its own authorization gating — if a button should be hidden for some users, guard it inside the block, for example with [`authorized?`](docs/authorization.md).
 
 ```ruby
 class PostResource < Madmin::Resource
@@ -332,10 +366,63 @@ class PostResource < Madmin::Resource
   end
 
   collection_action do
-    link_to "Export CSV", export_admin_posts_path(format: :csv), class: "btn btn-secondary"
+    link_to "Sync Posts", sync_admin_posts_path, class: "btn btn-secondary"
   end
 end
 ```
+
+### Bulk Actions
+
+Bulk actions run on the records checked on the **index** page. Once a whole page is checked, "Select all" extends that to every record matching the current scope, search and filters.
+
+Deleting is built in. Draw its route to turn it on:
+
+```ruby
+resources :posts do
+  delete :bulk_destroy, on: :collection
+end
+```
+
+For your own, name the action in the resource, draw a route with `bulk_` in front of the name, and add that action to the controller:
+
+```ruby
+class PostResource < Madmin::Resource
+  bulk_action :publish
+end
+```
+
+```ruby
+resources :posts do
+  patch :bulk_publish, on: :collection
+end
+```
+
+```ruby
+module Madmin
+  class PostsController < Madmin::ResourceController
+    def bulk_publish
+      run_bulk_action { |post| post.update(state: :published) }
+    end
+  end
+end
+```
+
+`run_bulk_action` yields each selected record, then returns to the index with a count of the records that changed. A record counts as not updated when the block returns `false` or `nil`, when it can't be saved or deleted, or when [`authorized?(:publish, record)`](docs/authorization.md) refuses it. The rest still go through. Everything runs during the request, so for slow work enqueue a job for each record in the block.
+
+A button only shows once its route is drawn. Change its label with the `madmin.bulk_actions.post.publish` or `madmin.bulk_actions.publish` translation, and its confirmation by overriding `bulk_action_confirmation`:
+
+```ruby
+class PostResource < Madmin::Resource
+  # %{count} is replaced with the number of selected records. Return nil to skip the confirmation.
+  def self.bulk_action_confirmation(name)
+    (name == :publish) ? "Publish %{count} posts and email subscribers?" : super
+  end
+end
+```
+
+[`readonly?`](#read-only-resources) turns off bulk delete, but not the bulk actions you add.
+
+Models with a composite primary key don't get bulk actions. Resources for models without a database table have to override `bulk_ids` and `run_bulk_action` in their controller.
 
 ## Extending Madmin
 
@@ -381,6 +468,10 @@ This freezes the settings, the menu and every resource's attributes and actions.
 
 You can use a couple of strategies to authenticate users who are trying to
 access your madmin panel: [Authentication Docs](docs/authentication.md)
+
+## Authorization
+
+Everyone who can sign in to Madmin can do everything by default. Override `authorized?` and `accessible_records` in `Madmin::ApplicationController` to decide what each user can do and which records they can reach: [Authorization Docs](docs/authorization.md)
 
 ## Dark Mode
 

@@ -19,6 +19,26 @@ class NestedHasManyTest < ActiveSupport::TestCase
     assert field.to_param.values.flatten.include?(:body)
   end
 
+  test "skips params that are hashes or named differently from the attribute" do
+    posts = UserResource.attributes[:posts].field.to_param[:posts_attributes]
+    assert_not posts.any? { |param| param.is_a?(Hash) && param.key?(:attachments) }
+    assert posts.any? { |param| param.is_a?(Hash) && param.key?(:comment_ids) }
+
+    assert_not_includes UserResource.attributes[:profile].field.to_param[:profile_attributes], "user_id"
+  end
+
+  test "skips a param that only a field hidden from the form shares" do
+    field = Madmin::Fields::NestedHasMany.new(attribute_name: :posts, model: User, resource: UserResource,
+      options: ActiveSupport::OrderedOptions.new.merge(skip: [:user]))
+    assert_includes field.to_param[:posts_attributes], :user_id
+
+    original = PostResource.attributes[:user_id]
+    PostResource.attribute :user_id, form: false
+    assert_not_includes field.to_param[:posts_attributes].map(&:to_s), "user_id"
+  ensure
+    PostResource.attributes[:user_id] = original
+  end
+
   test "whitelists unskipped and required params" do
     field = UserResource.attributes[:posts].field
     expected_params = [:title, :metadata, :body, :image, "user_id", "_destroy", "id"]

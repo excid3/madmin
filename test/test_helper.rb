@@ -32,4 +32,22 @@ class ActiveSupport::TestCase
   ensure
     resource_class.singleton_class.remove_method(:readonly?)
   end
+
+  # Overrides `authorized?` for the duration of the block, as an app would in
+  # its Madmin::ApplicationController
+  def with_authorized(rule, &block)
+    with_controller_method(:authorized?, rule, &block)
+  end
+
+  # Overrides `accessible_records` for the duration of the block
+  def with_accessible_records(rule, &block)
+    with_controller_method(:accessible_records, rule, &block)
+  end
+
+  def with_controller_method(name, body)
+    Madmin::ApplicationController.define_method(name, &body)
+    yield
+  ensure
+    Madmin::ApplicationController.remove_method(name)
+  end
 end

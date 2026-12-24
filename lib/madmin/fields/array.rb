@@ -10,6 +10,10 @@ module Madmin
         value(record)&.join(", ")
       end
 
+      def csv_value(record)
+        text(record)
+      end
+
       def cast(value)
         value.to_s.split(",").map(&:strip).compact_blank
       end
