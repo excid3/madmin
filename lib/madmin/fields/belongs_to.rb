@@ -20,7 +20,7 @@ module Madmin
         return true if value.blank? || value.to_s == record.try(to_param).to_s
 
         association = model.reflect_on_association(attribute_name)
-        reachable?(association.klass.all, association.association_primary_key, [value], &accessible)
+        reachable?(association.klass.all, association.association_primary_key, accessible) { [value] }
       end
 
       def index_path(format: :json)

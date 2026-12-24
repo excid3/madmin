@@ -3,7 +3,7 @@
 module Madmin
   module Fields
     class NestedHasOne < HasOne
-      include NestedLinks
+      include Nested
 
       DEFAULT_ATTRIBUTES = %w[_destroy id].freeze
 
@@ -41,7 +41,7 @@ module Madmin
       private
 
       def permitted_fields
-        (resource.permitted_params - skipped_fields + DEFAULT_ATTRIBUTES).uniq
+        (without_skipped(resource.permitted_params) + DEFAULT_ATTRIBUTES).uniq
       end
 
       def skipped_fields
