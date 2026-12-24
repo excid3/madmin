@@ -102,11 +102,17 @@ module Madmin
     end
 
     def resource_params
-      cast_fields params.require(resource.param_key).permit(*resource.permitted_params)
+      cast_fields params.require(resource.param_key).permit(*resource.permitted_params(form_action))
     end
 
     def new_resource_params
-      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params)
+      cast_fields params.fetch(resource.param_key, {}).permit!.permit(*resource.permitted_params(form_action))
+    end
+
+    # The action whose form decides which params are permitted. Custom actions
+    # have no visibility option of their own, so they use the `form` option
+    def form_action
+      %w[new create edit update].include?(action_name) ? action_name.to_sym : :form
     end
 
     # Lets each field convert its submitted value, such as parsing JSON

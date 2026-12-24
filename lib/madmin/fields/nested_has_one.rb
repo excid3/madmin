@@ -14,7 +14,11 @@ module Madmin
       end
 
       def to_param
-        {"#{attribute_name}_attributes": permitted_fields}
+        permitted_param(:form)
+      end
+
+      def permitted_param(action)
+        {"#{attribute_name}_attributes": permitted_fields(action)}
       end
 
       # Index and show link to the record like a has_one, and the form shares
@@ -38,8 +42,8 @@ module Madmin
 
       private
 
-      def permitted_fields
-        (resource.permitted_params - skipped_fields + DEFAULT_ATTRIBUTES).uniq
+      def permitted_fields(action)
+        (resource.permitted_params(action) - skipped_fields + DEFAULT_ATTRIBUTES).uniq
       end
 
       def skipped_fields

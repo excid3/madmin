@@ -145,8 +145,10 @@ module Madmin
         model.model_name.param_key
       end
 
-      def permitted_params
-        attributes.values.filter { |a| a.field.visible?(:form) }.map { |a| a.field.to_param }
+      # The params that can be saved for an action, which are those of the fields
+      # its form shows
+      def permitted_params(action = :form)
+        attributes.values.filter { |a| a.field.visible?(action) }.map { |a| a.field.permitted_param(action) }
       end
 
       def display_name(record)
