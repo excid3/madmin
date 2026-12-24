@@ -134,6 +134,42 @@ class CsvExportTest < ActionDispatch::IntegrationTest
     assert_equal [2, 2, 2, 1], Madmin::PostsController.new.send(:export_batches, Post.all, size: 2).map(&:size)
   end
 
+  test "ties are in the order of the index with a custom select" do
+    Post.update_all(title: "Same")
+    collection = Post.select("posts.*, LOWER(title) AS sort_title").order(title: :desc)
+    controller = Madmin::PostsController.new
+    _page, records = controller.send(:paginate, collection)
+
+    assert_equal [@alpha.id, @beta.id], records.map(&:id)
+    assert_equal records.map(&:id), controller.send(:export_batches, collection).flat_map(&:to_a).map(&:id)
+  end
+
+  test "a field that hides itself from the index isn't exported" do
+    field = PostResource.get_attribute(:title).field
+    field.define_singleton_method(:visible?) { |action| action != "index" }
+
+    get madmin_posts_path
+    assert_select "thead th", text: /Title/, count: 0
+    assert_not_includes export(madmin_posts_path(format: :csv)).headers, "Title"
+  ensure
+    field.singleton_class.remove_method(:visible?)
+  end
+
+  test "doesn't count the records or load a page" do
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| queries << event.payload[:sql] }
+
+    export madmin_posts_path(format: :csv)
+    assert_empty queries.grep(/COUNT|LIMIT 20/)
+
+    queries.clear
+    with_authorized(->(action, record) { action != :export }) { get madmin_posts_path(format: :csv) }
+    assert_response :forbidden
+    assert_empty queries.grep(/FROM .posts./)
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   # Comments, because PostgreSQL can't compare the json column of posts
   test "distinct records are exported in one batch" do
     2.times { |i| Comment.create!(body: "Comment #{i}", user: @user, commentable: @beta) }

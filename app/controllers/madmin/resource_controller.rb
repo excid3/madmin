@@ -12,7 +12,7 @@ module Madmin
     before_action :set_paper_trail_whodunnit, if: -> { respond_to?(:set_paper_trail_whodunnit, true) }
 
     def index
-      @page, @records = paginate_collection(scoped_resources)
+      @page, @records = paginate_collection(scoped_resources) unless request.format.csv?
 
       respond_to do |format|
         format.html
@@ -127,9 +127,11 @@ module Madmin
     # and means records added meanwhile can't repeat or push out others
     def export_batches(collection, size: 1000)
       return enum_for(:export_batches, collection, size: size) unless block_given?
+
+      # The index breaks ties the same way
+      collection = with_tiebreaker(collection) if collection.is_a?(::ActiveRecord::Relation)
       return yield(collection) unless batchable?(collection)
 
-      collection = with_tiebreaker(collection)
       key = collection.klass.primary_key
       ids = (collection.eager_loading? ? collection : collection.except(:includes)).pluck(collection.klass.arel_table[key]).uniq
 

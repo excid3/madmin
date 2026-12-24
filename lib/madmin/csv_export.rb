@@ -35,8 +35,9 @@ module Madmin
 
     private
 
+    # Asks with a string like the index page does, for fields that override `visible?`
     def fields
-      @fields ||= @resource.attributes.values.filter_map(&:field).select { |field| field.visible?(:index) }
+      @fields ||= @resource.attributes.values.filter_map(&:field).select { |field| field.visible?("index") }
     end
 
     def cell(value)
