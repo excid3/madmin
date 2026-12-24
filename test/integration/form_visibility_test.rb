@@ -105,10 +105,16 @@ class FormVisibilityTest < ActionDispatch::IntegrationTest
     Post.order(:id).last
   end
 
-  # The dummy app raises for unpermitted params
+  # The dummy app raises for unpermitted params. Older Rails versions let the error
+  # through to the test, and later versions render it
   def assert_unpermitted(name)
-    yield
-    assert_response :internal_server_error
-    assert_match "found unpermitted parameter: :#{name}", CGI.unescapeHTML(response.body)
+    message = begin
+      yield
+      assert_response :internal_server_error
+      CGI.unescapeHTML(response.body)
+    rescue ActionController::UnpermittedParameters => error
+      error.message
+    end
+    assert_match "found unpermitted parameter: :#{name}", message
   end
 end
