@@ -23,18 +23,6 @@ module Madmin
         {"#{attribute_name.to_s.singularize}_ids": []}
       end
 
-      def links_allowed?(record, value, &accessible)
-        klass = model.reflect_on_association(attribute_name).klass
-
-        # Removing a record from a has_many changes or deletes it, so both the
-        # added and the removed ones count
-        reachable?(klass.all, klass.primary_key, accessible) do
-          submitted = Array(value).compact_blank.map(&:to_s)
-          current = record.public_send(param_name).map(&:to_s)
-          (submitted - current) + (current - submitted)
-        end
-      end
-
       def index_path(format: :json)
         associated_resource&.index_path(format: format)
       rescue MissingRoute

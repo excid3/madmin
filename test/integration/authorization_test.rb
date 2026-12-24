@@ -219,12 +219,12 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "prefilling the new form ignores other records" do
+  test "prefilling the new form with another record is refused" do
     with_accessible_records(only_mine) do
-      get new_madmin_comment_path(comment: {user_id: @other_user.id, body: "Prefilled"})
+      get new_madmin_comment_path(comment: {user_id: @other_user.id})
+      assert_response :forbidden
+      get new_madmin_comment_path(comment: {user_id: @user.id})
       assert_response :success
-      assert_select "select[name='comment[user_id]'] option[value=?]", @other_user.id.to_s, count: 0
-      assert_includes response.body, "Prefilled"
     end
   end
 
@@ -232,12 +232,10 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     with_accessible_records(only_mine) do
       assert_no_difference "Comment.count" do
         post madmin_comments_path, params: {comment: {body: "Hi", user_id: @other_user.id, commentable: {value: @post.to_global_id}}}
-        assert_response :unprocessable_entity
-        assert_includes response.body, "User is invalid"
+        assert_response :forbidden
 
         post madmin_comments_path, params: {comment: {body: "Hi", user_id: @user.id, commentable: {value: @other_post.to_global_id}}}
-        assert_response :unprocessable_entity
-        assert_includes response.body, "Commentable is invalid"
+        assert_response :forbidden
       end
 
       assert_difference "Comment.count" do
@@ -251,7 +249,7 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
 
     with_accessible_records(only_mine) do
       patch madmin_habtm_path(habtm), params: {habtm: {user_ids: ["", @user.id, @other_user.id]}}
-      assert_response :unprocessable_entity
+      assert_response :forbidden
       assert_empty habtm.reload.users
 
       patch madmin_habtm_path(habtm), params: {habtm: {user_ids: ["", @user.id]}}
@@ -265,10 +263,10 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
 
     with_accessible_records(nobodys) do
       patch madmin_post_path(@post), params: {post: {comment_ids: [""]}}
-      assert_response :unprocessable_entity
+      assert_response :forbidden
 
       patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, comment_ids: [""]}}}}
-      assert_response :unprocessable_entity
+      assert_response :forbidden
     end
 
     assert Comment.exists?(comment.id)
@@ -279,7 +277,7 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
 
     with_accessible_records(only_mine) do
       patch madmin_post_path(@post), params: {post: {user_id: @other_user.id, comment_ids: [""]}}
-      assert_response :unprocessable_entity
+      assert_response :forbidden
     end
 
     patch madmin_post_path(@post), params: {post: {title: "", comment_ids: [""]}}
@@ -331,7 +329,7 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
 
     with_accessible_records(only_my_comments) do
       patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, title: "Changed", comment_ids: ["", comment.id]}}}}
-      assert_response :unprocessable_entity
+      assert_response :forbidden
       assert_equal "Mine", @post.reload.title
       assert_equal @other_post, comment.reload.commentable
 
@@ -341,7 +339,199 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a raw foreign key is checked too" do
+    with_accessible_records(only_mine) do
+      patch madmin_post_path(@post), params: {post: {user_id: @other_user.id}}
+      assert_response :forbidden
+      patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, user_id: @other_user.id}}}}
+      assert_response :forbidden
+    end
+    assert_equal @user, @post.reload.user
+  end
+
+  test "links in a nested has_one are checked however they are submitted" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @post)
+
+    with_permitted_params(UserResource, latest_post_attributes: [:id, :title, comment_ids: [], comments_attributes: [:id, :user_id]]) do
+      with_accessible_records(only_mine) do
+        patch madmin_user_path(@user), params: {user: {latest_post_attributes: {comments_attributes: {"0" => {id: comment.id, user_id: @other_user.id}}}}}
+        assert_response :forbidden
+        assert_equal @user, comment.reload.user
+      end
+
+      with_accessible_records(->(records) { (records.klass == Comment) ? records.none : records }) do
+        patch madmin_user_path(@user), params: {user: {latest_post_attributes: {comment_ids: [""]}}}
+        assert_response :forbidden
+        assert Comment.exists?(comment.id)
+
+        patch madmin_user_path(@user), params: {user: {latest_post_attributes: {title: "Changed", comment_ids: [comment.id]}}}
+        assert_response :redirect
+        assert_equal "Changed", @post.reload.title
+      end
+    end
+  end
+
+  test "replacing a nested has_one needs permission to delete it" do
+    profile = @user.create_profile!(bio: "Hello")
+
+    with_authorized(->(action, record) { !(action == :destroy && record.is_a?(User::Profile)) }) do
+      patch madmin_user_path(@user), params: {user: {profile_attributes: {bio: "New"}}}
+      assert_response :forbidden
+    end
+    assert_equal profile, @user.reload.profile
+  end
+
+  test "nested records need permission of their own" do
+    params = {
+      create: {"0" => {title: "New"}},
+      update: {"0" => {id: @post.id, title: "Changed"}},
+      destroy: {"0" => {id: @post.id, _destroy: "1"}}
+    }
+
+    params.each do |refused, attributes|
+      with_authorized(->(action, record) { !(action == refused && (record == Post || record.is_a?(Post))) }) do
+        assert_no_difference "Post.count" do
+          patch madmin_user_path(@user), params: {user: {posts_attributes: attributes}}
+          assert_response :forbidden
+        end
+      end
+    end
+    assert_equal "Mine", @post.reload.title
+
+    assert_difference "Post.count", -1 do
+      patch madmin_user_path(@user), params: {user: {posts_attributes: params[:destroy]}}
+    end
+  end
+
+  test "nested forms leave out records that can't be changed" do
+    selector = "input[type=hidden][name^='user[posts_attributes]'][value=?]"
+
+    get edit_madmin_user_path(@user)
+    assert_select selector, @post.id.to_s
+
+    with_authorized(->(action, record) { !([:create, :update].include?(action) && (record == Post || record.is_a?(Post))) }) do
+      get edit_madmin_user_path(@user)
+      assert_response :success
+      assert_select selector, @post.id.to_s, count: 0
+      assert_select "a", text: "+ Add new", count: 1 # The profile's
+    end
+  end
+
+  test "emptying a has_many that deletes needs permission to delete" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @post)
+
+    with_authorized(->(action, record) { !(action == :destroy && record.is_a?(Comment)) }) do
+      patch madmin_post_path(@post), params: {post: {comment_ids: [""]}}
+      assert_response :forbidden
+      assert Comment.exists?(comment.id)
+    end
+
+    # Only the join record is deleted here
+    habtm = Habtm.create!(name: "Group", users: [@user])
+    with_authorized(self.class.except(:destroy)) do
+      patch madmin_habtm_path(habtm), params: {habtm: {user_ids: [""]}}
+      assert_empty habtm.reload.users
+    end
+  end
+
+  test "blobs and rich texts need permission to update their record" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    @other_user.avatar.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
+    @post.update!(body: "Body")
+    user = @user
+
+    with_authorized(->(action, record) { !(action == :update && [user, @post].include?(record)) }) do
+      patch madmin_active_storage_blob_path(@other_user.avatar.blob), params: {blob: {attachment_ids: [@other_user.avatar.attachment.id, @user.avatar.attachment.id]}}
+      assert_response :forbidden
+      patch madmin_active_storage_blob_path(@user.avatar.blob), params: {blob: {filename: "nope.txt"}}
+      assert_response :forbidden
+      get madmin_active_storage_blobs_path
+      assert_response :success
+      assert_select "a[href=?]", edit_madmin_active_storage_blob_path(@user.avatar.blob), count: 0
+      assert_select "a[href=?]", edit_madmin_active_storage_blob_path(@other_user.avatar.blob)
+    end
+
+    post = @post
+    with_authorized(->(action, record) { !(action == :update && record == post) }) do
+      patch madmin_action_text_rich_text_path(@post.rich_text_body), params: {rich_text: {body: "Nope"}}
+      assert_response :forbidden
+    end
+
+    assert_equal "avatar.txt", @user.reload.avatar.filename.to_s
+    assert_equal "Body", @post.reload.body.to_plain_text
+  end
+
+  test "an attachment can't move to a readonly resource" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    attachment = @user.avatar.attachment
+
+    with_readonly(PostResource) do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {record: {value: @post.to_global_id}}}
+      assert_response :forbidden
+      assert_equal @user, attachment.reload.record
+    end
+  end
+
+  test "attachment pages hide edit and delete when their record can't be changed" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    attachment = @user.avatar.attachment
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(User)) }) do
+      get madmin_active_storage_attachments_path
+      assert_select "a[href=?]", edit_madmin_active_storage_attachment_path(attachment), count: 0
+      get madmin_active_storage_attachment_path(attachment)
+      assert_response :success
+      assert_select "a[href=?]", edit_madmin_active_storage_attachment_path(attachment), count: 0
+      assert_select "button", text: "Delete", count: 0
+    end
+  end
+
+  test "subclasses follow the limits of the resource's model" do
+    event = CommentEvent.create!
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+
+    with_accessible_records(->(records) { (records.klass == Event) ? records.none : records }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {record: {value: event.to_global_id}}}
+      assert_response :forbidden
+    end
+  end
+
+  test "selects filter their own options when the index is refused" do
+    get new_madmin_comment_path
+    assert_select "select[name='comment[user_id]'][data-select-url-value]"
+
+    with_authorized(->(action, record) { !(action == :index && record == User) }) do
+      get new_madmin_comment_path
+      assert_select "select[name='comment[user_id]']"
+      assert_select "select[name='comment[user_id]'][data-select-url-value]", count: 0
+    end
+  end
+
+  test "names other records without a link, looking them up together" do
+    3.times { |i| Comment.create!(body: "Hi", user: User.create!(first_name: "User", last_name: i.to_s, password: "password"), commentable: @post) }
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| queries << event.payload[:sql] }
+
+    with_accessible_records(only_mine) do
+      get madmin_comments_path
+      assert_response :success
+      assert_select "a[href=?]", madmin_user_path(@user)
+      assert_select "a[href=?]", madmin_user_path(@other_user), count: 0
+      assert_select "td", text: "User 0"
+    end
+    assert_equal 1, queries.count { |sql| sql.match?(/users\W+\.?\W*id\W+ = .* AND .*users\W+id\W+ IN/) }
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   private
+
+  def with_permitted_params(resource_class, params)
+    resource_class.singleton_class.define_method(:permitted_params) { |action = :form| [params] }
+    yield
+  ensure
+    resource_class.singleton_class.remove_method(:permitted_params)
+  end
 
   # Older Rails versions raise the error in tests instead of rendering the 404
   def assert_not_found

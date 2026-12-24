@@ -20,13 +20,6 @@ module Madmin
         "#{attribute_name}_id"
       end
 
-      def links_allowed?(record, value, &accessible)
-        return true if value.blank? || value.to_s == record.try(to_param).to_s
-
-        association = model.reflect_on_association(attribute_name)
-        reachable?(association.klass.all, association.association_primary_key, accessible) { [value] }
-      end
-
       def index_path(format: :json)
         associated_resource&.index_path(format: format)
       rescue MissingRoute

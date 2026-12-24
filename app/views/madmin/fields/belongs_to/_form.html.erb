@@ -1,1 +1,1 @@
-<%= form.select field.to_param, field.options_for_select(record) { |records| accessible_records(records) }, { prompt: true }, { class: "form-input", data: { controller: "select", select_url_value: field.index_path } } %>
+<%= form.select field.to_param, field.options_for_select(record) { |records| accessible_choices(records) }, { prompt: true }, { class: "form-input", data: { controller: "select", select_url_value: select_url(field) } } %>

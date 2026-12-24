@@ -72,7 +72,7 @@
 
           <td class="actions">
             <%= link_to t("madmin.actions.view"), resource.show_path(record), class: "btn btn-secondary" if authorized?(:show, record) %>
-            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" if !resource.readonly? && authorized?(:update, record) %>
+            <%= link_to t("madmin.actions.edit"), resource.edit_path(record), class: "btn btn-secondary" if !resource.readonly? && changeable?(:update, record) %>
 
             <% resource.collection_member_actions.each do |action| %>
               <%= instance_exec(record, &action) %>
