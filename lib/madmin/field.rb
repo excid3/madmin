@@ -36,6 +36,12 @@ module Madmin
       attribute_name
     end
 
+    # The key the field's value is submitted under
+    def param_name
+      param = to_param
+      (param.is_a?(Hash) ? param.keys.first : param).to_s
+    end
+
     # The param permitted when saving from the given action's form. Nested fields
     # override this, since their own fields can differ between forms
     def permitted_param(action)

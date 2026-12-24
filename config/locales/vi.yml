@@ -42,6 +42,9 @@ vi:
     missing_resource:
       message: "Không tìm thấy %{resource}."
       create_hint: "Chạy lệnh sau để tạo:"
+    not_authorized:
+      title: "Không có quyền"
+      message: "Bạn không có quyền thực hiện thao tác này."
     pagination:
       label: Phân trang
       previous: Trang trước

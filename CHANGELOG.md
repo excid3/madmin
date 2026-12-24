@@ -1,5 +1,9 @@
 ### Unreleased
 
+* Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations
+* Saving a record is all or nothing. A form with a validation error no longer adds or removes has many records
+* `skip` on nested fields also refuses the skipped associations' ids. Only the inputs were left out, so a hand-made request could still change them
+* Keep a polymorphic field's current value in its select when the `collection` doesn't include it, instead of selecting another record
 * Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately #429
 * Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`. Apps that override the `_filter` or `_filters` partial need to copy both again: `_filter` renders the value with `filter_value_field` inside a `data-filter-value` element, and `_filters` has a `value` template for each column #429
 

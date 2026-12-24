@@ -5,6 +5,7 @@ module Madmin
     include SortHelper
 
     before_action :set_record, except: [:index, :new, :create]
+    before_action :enforce_authorization
     before_action :enforce_readonly, only: [:new, :create, :edit, :update, :destroy]
 
     # Assign current_user for paper_trail gem
@@ -14,7 +15,7 @@ module Madmin
       @page, @records = paginate_collection(scoped_resources)
 
       respond_to do |format|
-        format.html
+        format.html { prepare_links(@records) }
         format.json {
           render json: @records.map { |r| {name: @resource.display_name(r), id: r.id} }
         }
@@ -25,7 +26,10 @@ module Madmin
     end
 
     def new
-      @record = resource.model.new(new_resource_params)
+      attributes = new_resource_params
+      authorize_params(resource.model.new, attributes)
+      @record = resource.model.new(attributes)
+      authorize_changes(@record)
     end
 
     def create
@@ -69,7 +73,9 @@ module Madmin
     end
 
     def set_record
-      @record = resource.model_find(params[:id])
+      record = resource.model_find(params[:id])
+      raise ActiveRecord::RecordNotFound, "Couldn't find #{resource.friendly_name}" unless reachable?(record, resource.model)
+      @record = record
     end
 
     def resource
@@ -83,6 +89,7 @@ module Madmin
 
     def scoped_resources
       resources = resource.model.send(valid_scope)
+      resources = accessible_records(resources) if resources.respond_to?(:table_name)
       resources = Madmin::Search.new(resources, resource, search_term, filters).run
 
       return resources if sort_column.blank?
@@ -123,9 +130,23 @@ module Madmin
       end
     end
 
-    # Assigns the attributes and saves, unless a field doesn't accept its value
+    # Assigns the attributes and saves, unless a field doesn't accept its value.
+    # Assigning a has_many writes right away, so that is undone when not saving
     def save_record(attributes)
+      return assign_and_save(attributes) unless @record.is_a?(::ActiveRecord::Base)
+
+      saved = false
+      @record.class.transaction(requires_new: true) do
+        saved = assign_and_save(attributes)
+        raise ActiveRecord::Rollback unless saved
+      end
+      saved
+    end
+
+    def assign_and_save(attributes)
+      authorize_params(@record, attributes)
       @record.assign_attributes(attributes)
+      authorize_changes(@record)
 
       rejected = attributes.select { |name, value| field_for(name)&.accepts?(value) == false }.keys
 
@@ -151,6 +172,14 @@ module Madmin
       @filters ||= Madmin::Filter.from_params(resource, params.slice(:filters).permit(filters: [:column, :operator, :value]).fetch(:filters, []))
     end
     helper_method :filters
+
+    def enforce_authorization
+      action = {"new" => :create, "edit" => :update}.fetch(action_name, action_name.to_sym)
+      raise Madmin::NotAuthorized unless authorized?(action, @record || resource.model)
+
+      # An attachment is a part of its record, so changing it is changing the record
+      raise Madmin::NotAuthorized if [:update, :destroy].include?(action) && !owners_changeable?(@record)
+    end
 
     def enforce_readonly
       if resource.readonly_for?(@record)

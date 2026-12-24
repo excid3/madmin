@@ -1,4 +1,4 @@
-<% if resource.filterable_attributes.any? %>
+<% if (attributes = filter_attributes(resource)).any? %>
   <button type="button" id="filters-button" class="btn btn-secondary" popovertarget="filters">
     <%= t("madmin.filters.button") %>
     <%= tag.span filters.size, class: "filters-count" if filters.any? %>
@@ -11,16 +11,16 @@
       <p class="filters-heading"><%= t("madmin.filters.heading") %></p>
 
       <div class="filter-rows" data-filters-target="rows">
-        <% (filters.presence || [Madmin::Filter.blank(resource)]).each do |filter| %>
+        <% (filters.presence || [Madmin::Filter.blank(resource, attributes.first.field)]).each do |filter| %>
           <%= render "filter", filter: filter %>
         <% end %>
       </div>
 
-      <template data-filters-target="row"><%= render "filter", filter: Madmin::Filter.blank(resource) %></template>
+      <template data-filters-target="row"><%= render "filter", filter: Madmin::Filter.blank(resource, attributes.first.field) %></template>
       <% Madmin::Filter::OPERATORS.each_key do |type| %>
         <template data-filters-target="operators" data-filter-type="<%= type %>"><%= options_for_select(filter_operator_options(type)) %></template>
       <% end %>
-      <% resource.filterable_attributes.each do |attribute| %>
+      <% attributes.each do |attribute| %>
         <template data-filters-target="value" data-column="<%= attribute.name %>"><%= filter_value_field(Madmin::Filter.blank(resource, attribute.field)) %></template>
       <% end %>
 

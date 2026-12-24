@@ -41,6 +41,9 @@ ko:
     missing_resource:
       message: "%{resource}이(가) 존재하지 않습니다."
       create_hint: "다음 명령어를 실행하여 생성하세요:"
+    not_authorized:
+      title: "권한 없음"
+      message: "이 작업을 수행할 권한이 없습니다."
     pagination:
       label: 페이지 탐색
       previous: 이전

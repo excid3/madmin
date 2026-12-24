@@ -186,8 +186,8 @@ class FiltersTest < ActionDispatch::IntegrationTest
     authorless = posts(:one, :two)
 
     assert_posts_filtered [chris_post], column: "user", operator: "eq", value: @chris.id.to_s
-    assert_select ".filter-chip", text: /User\s+is\s+#{@chris.id}/
-    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']"
+    assert_select ".filter-chip", text: /User\s+is\s+Chris Oliver/
+    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']", text: "Chris Oliver"
 
     assert_posts_filtered authorless, column: "user", operator: "blank"
     assert_posts_filtered [chris_post, other_post], column: "user", operator: "present"
