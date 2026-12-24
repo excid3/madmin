@@ -85,6 +85,8 @@ Some things aren't limited, so check these if you rely on them:
 - A controller that overrides `scoped_resources` without calling `super` has to call `accessible_records` itself.
 - Custom actions are asked about with `authorized?`, but what they change is up to them. Use `changeable?(:update, record)` to also ask about the record an attachment belongs to.
 - Attributes with a setter of their own that saves something right away, before the record is saved.
+- A custom field whose `cast` changes a record and returns it for a `has_one`.
+- `update_only` nested attributes on a `belongs_to`, when the same request can also change or clear its foreign key.
 - Items you add to `Madmin.menu` yourself are always shown.
 
 ## Using Pundit
