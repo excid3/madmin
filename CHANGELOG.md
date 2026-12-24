@@ -3,7 +3,7 @@
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Add Vietnamese (vi) locale #420
 * Search matches records by their exact primary key as well as their searchable text columns. If you customize `Madmin::Search` and override only one of `query_template` or `query_values`, update it to account for the primary key's extra condition and value #421
-* Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there #422
+* Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
 
 ### 3.4.2
 
