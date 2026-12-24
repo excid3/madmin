@@ -54,8 +54,9 @@ module Madmin
       fields_count = search_attributes.sum do |attr|
         searchable_fields(attr).count
       end
-      fields_count += 1 if search_by_primary_key?
-      ["%#{@query.downcase}%"] * fields_count
+      values = ["%#{@query.downcase}%"] * fields_count
+      values << @query.downcase if search_by_primary_key?
+      values
     end
 
     def search_by_primary_key?
