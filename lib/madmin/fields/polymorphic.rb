@@ -20,6 +20,10 @@ module Madmin
         GlobalID::Locator.locate(value[:value])
       end
 
+      def index_preload
+        attribute_name if reflection
+      end
+
       def associated_resource_for(object)
         Madmin.resource_for(object)
       rescue MissingResource

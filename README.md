@@ -46,7 +46,9 @@ rails g madmin:resource ActionText::RichText
 
 ### Avoid N+1 queries
 
-In case of N+1 queries, you can preload the association by overriding the `scoped_resource` method in the controller:
+Index pages preload the `belongs_to`, polymorphic, `has_one`, attachment and rich text columns they show. `has_many` columns run a `COUNT` per row (use a counter cache to avoid it), and a `has_one` with a scope loads per row, since preloading either could load far more records than the page shows.
+
+To preload anything else, such as an association used in `display_name`, override the `scoped_resources` method in the controller:
 
 ```ruby
 module Madmin
@@ -54,7 +56,7 @@ module Madmin
     private
 
     def scoped_resources
-      super.includes(:user)
+      super.includes(user: :account)
     end
   end
 end

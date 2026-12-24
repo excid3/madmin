@@ -78,11 +78,21 @@ module Madmin
       false
     end
 
+    # What the index should preload to show this field without a query per row,
+    # as an association name or a hash of nested ones, or nil for nothing
+    def index_preload
+    end
+
     def filter_type
       self.class.filter_type if filterable?
     end
 
     private
+
+    # nil when the model has no such association, like ActiveModel classes
+    def reflection(name = attribute_name)
+      model.try(:reflect_on_association, name)
+    end
 
     # Only database columns can be filtered, and not encrypted ones since their
     # stored values can't be compared. `filter: false` turns it off

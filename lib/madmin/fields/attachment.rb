@@ -3,6 +3,11 @@
 module Madmin
   module Fields
     class Attachment < Field
+      def index_preload
+        name = :"#{attribute_name}_attachment"
+        {name => :blob} if reflection(name)
+      end
+
       # Path for removing the attachment, or nil when it can't be removed
       def remove_path(attached)
         attachment_resource = Madmin.resource_for(attached)

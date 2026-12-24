@@ -198,6 +198,11 @@ module Madmin
         attributes.values.select { |a| a.field&.filter_type }
       end
 
+      # Associations to load along with the records on the index
+      def index_preloads
+        attributes.values.filter_map { |a| a.field.index_preload if a.field&.visible?(:index) }
+      end
+
       def member_action(collection: false, &block)
         member_actions << MemberAction.new(collection: collection, &block)
       end

@@ -14,7 +14,7 @@ module Madmin
       @page, @records = paginate_collection(scoped_resources)
 
       respond_to do |format|
-        format.html
+        format.html { preload_associations(@records) }
         format.json {
           render json: @records.map { |r| {name: @resource.display_name(r), id: r.id} }
         }
@@ -94,6 +94,25 @@ module Madmin
     # return an object responding to the Madmin::Page interface.
     def paginate_collection(collection)
       paginate(collection, page: params[:page], per_page: Madmin::Page.per_page_for(params[:per_page]), countless: resource.countless?)
+    end
+
+    # Loads what the index columns show in one query per association instead of
+    # one per row. Associations `scoped_resources` already loaded are skipped
+    def preload_associations(records)
+      resource.index_preloads.each do |association|
+        preload_batches(records.to_a, association).each do |batch|
+          ::ActiveRecord::Associations::Preloader.new(records: batch, associations: association).call
+        end
+      end
+    end
+
+    # Polymorphic associations load one type at a time. Before Rails 8.0, the
+    # preloader mixes up types that share a table and returns the wrong class
+    def preload_batches(records, association)
+      reflection = resource.model.reflect_on_association(association) unless association.is_a?(Hash)
+      return [records] unless reflection&.polymorphic?
+
+      records.group_by { |record| record[reflection.foreign_type] }.values
     end
 
     def valid_scope

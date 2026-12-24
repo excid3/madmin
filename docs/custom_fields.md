@@ -21,6 +21,18 @@ class PostResource < Madmin::Resource
 end
 ```
 
+### Preloading Associations
+
+If your field shows an association on the index, return its name from `index_preload` so the index loads it for all rows at once. Fields that inherit from an association field, such as `Madmin::Fields::BelongsTo`, already do.
+
+```ruby
+class AuthorField < Madmin::Field
+  def index_preload
+    {author: :company}
+  end
+end
+```
+
 ### Searchable Selects
 
 Madmin's `select` Stimulus controller turns a `<select>` into a searchable combobox. Belongs to and has many fields use it to search the associated resource, and custom fields can use it to load options from any endpoint, such as an external API.

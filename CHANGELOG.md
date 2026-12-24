@@ -3,6 +3,7 @@
 * Add Brazilian Portuguese (pt-BR) locale #417
 * Search matches records by their primary key as well as their searchable text columns #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
+* Index pages preload the `belongs_to`, polymorphic, `has_one`, attachment and rich text columns they show, instead of running a query per row. Custom fields can do the same with `index_preload`
 
 ### 3.4.2
 
