@@ -1,0 +1,90 @@
+vi:
+  madmin:
+    layout:
+      open_menu: Mở menu
+      admin_suffix: Quản trị
+    navigation:
+      dashboard: Bảng điều khiển
+      github: Madmin trên GitHub
+    dashboard:
+      title: Bảng điều khiển Madmin
+      hint_html: Tạo tệp <code>app/views/madmin/dashboard/show.html.erb</code> để tùy chỉnh bảng điều khiển của bạn.
+    actions:
+      all: Tất cả
+      view: Xem
+      edit: Chỉnh sửa
+      delete: Xóa
+      new: Tạo
+      remove: Gỡ bỏ
+      cancel: Hủy
+    search:
+      placeholder: Tìm kiếm
+    titles:
+      new: Tạo %{name} mới
+      edit: Chỉnh sửa %{name}
+    form:
+      errors:
+        one: Thông tin bạn nhập có 1 lỗi
+        other: Thông tin bạn nhập có %{count} lỗi
+    flash:
+      readonly: "%{name} ở chế độ chỉ đọc"
+      destroy_failed: "Không thể xóa %{name}"
+      destroy_restricted: "Không thể xóa %{name} vì có bản ghi khác phụ thuộc vào bản ghi này"
+    confirmations:
+      delete: Bạn có chắc chắn muốn xóa không?
+      remove_with_changes: Bạn có chắc chắn muốn gỡ bỏ không? Mọi thay đổi khác sẽ bị mất.
+    nested_form:
+      add_new: "+ Thêm mới"
+    fields:
+      attachment:
+        one: "%{count} tệp đính kèm"
+        other: "%{count} tệp đính kèm"
+    missing_resource:
+      message: "Không tìm thấy %{resource}."
+      create_hint: "Chạy lệnh sau để tạo:"
+    pagination:
+      label: Phân trang
+      previous: Trang trước
+      next: Trang sau
+      info: "Hiển thị %{from}-%{to} trong tổng số %{count} bản ghi"
+      range: "Hiển thị %{from}-%{to}"
+      empty: Không tìm thấy bản ghi nào
+      per_page: Số bản ghi mỗi trang
+    filters:
+      button: "Bộ lọc"
+      heading: "Hiển thị các bản ghi thỏa điều kiện"
+      add: "+ Thêm bộ lọc"
+      apply: "Áp dụng"
+      clear_all: "Xóa tất cả bộ lọc"
+      remove: "Gỡ bỏ bộ lọc"
+      column: "Cột"
+      operator: "Điều kiện"
+      value: "Giá trị"
+      operators:
+        string:
+          contains: "chứa"
+          eq: "bằng"
+          starts_with: "bắt đầu bằng"
+          blank: "trống"
+          present: "không trống"
+        number:
+          eq: "="
+          gt: ">"
+          gte: "≥"
+          lt: "<"
+          lte: "≤"
+          blank: "trống"
+        date:
+          eq: "vào ngày"
+          gte: "từ ngày"
+          lte: "đến ngày"
+          blank: "trống"
+        datetime:
+          gte: "từ thời điểm"
+          lte: "đến thời điểm"
+          blank: "trống"
+        boolean:
+          "true": "đúng"
+          "false": "sai"
+        array:
+          includes: "chứa"
