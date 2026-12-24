@@ -26,7 +26,8 @@ Rails.application.configure do
   config.cache_store = :null_store
 
   # Raise exceptions instead of rendering exception templates.
-  config.action_dispatch.show_exceptions = false
+  # Rails 7.0 only understands false, and Rails 8.2 no longer accepts it
+  config.action_dispatch.show_exceptions = (Rails.gem_version < Gem::Version.new("7.1")) ? false : :none
 
   # Disable request forgery protection in test environment.
   config.action_controller.allow_forgery_protection = false
