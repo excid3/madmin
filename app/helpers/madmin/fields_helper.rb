@@ -17,9 +17,12 @@ module Madmin
 
     private
 
-    # Lambdas are strict about their arguments, so one that only takes the value isn't given the record
+    # Lambdas are strict about their arguments, so one that only takes the value
+    # isn't given the record. Composed procs only report a splat, and take the value
     def field_format_arguments(format, field, record)
-      accepted = format.parameters.count { |type, _| type.in?([:req, :opt]) }
+      types = format.parameters.map(&:first)
+      accepted = types.count { |type| type.in?([:req, :opt]) }
+      accepted = 1 if accepted.zero? && types.include?(:rest)
       [field.value(record), record].first(accepted)
     end
   end

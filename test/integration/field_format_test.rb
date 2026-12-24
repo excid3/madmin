@@ -40,6 +40,20 @@ class FieldFormatTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "passes the value to procs that only report a splat, and nothing to ones without arguments" do
+    {
+      ->(*args) { "splat #{args.first}" } => "splat 1.5",
+      (:round.to_proc >> :to_s.to_proc) => "2",
+      -> { "fixed" } => "fixed"
+    }.each do |format, expected|
+      with_attribute(:float, format: format) do
+        get madmin_numerical_path(@numerical)
+        assert_response :success
+        assert_select "td", text: expected
+      end
+    end
+  end
+
   test "can be set in the attribute's block" do
     with_attribute(:float, ->(config) { config.format = ->(value) { "#{value}!" } }) do
       get madmin_numerical_path(@numerical)
