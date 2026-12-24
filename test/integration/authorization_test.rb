@@ -524,6 +524,166 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end
 
+  test "a nested record with only ids submitted needs permission to update" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @post)
+    params = {user: {posts_attributes: {"0" => {id: @post.id, comment_ids: [""]}}}}
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(Post)) }) do
+      patch madmin_user_path(@user), params: params
+      assert_response :forbidden
+    end
+    with_accessible_records(->(records) { (records.klass == Post) ? records.none : records }) do
+      patch madmin_user_path(@user), params: params
+      assert_response :forbidden
+    end
+    assert Comment.exists?(comment.id)
+  end
+
+  test "rules see nested records as they are saved" do
+    @post.update!(state: :published)
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(Post) && record.published?) }) do
+      patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, title: "Changed", state: "draft"}}}}
+      assert_response :forbidden
+      assert_equal "Mine", @post.reload.title
+    end
+
+    @post.update!(state: :archived)
+    with_authorized(->(action, record) { !(action == :destroy && record.is_a?(Post) && record.archived?) }) do
+      patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, state: "draft", _destroy: "1"}}}}
+      assert_response :forbidden
+      assert Post.exists?(@post.id)
+    end
+  end
+
+  test "a record submitted twice can't undo what the first allowed" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @other_post)
+    keep_comments = ->(action, record) { !(action == :destroy && record.is_a?(Comment)) }
+
+    with_authorized(keep_comments) do
+      patch madmin_user_path(@user), params: {user: {posts_attributes: {
+        "0" => {id: @post.id, comment_ids: [comment.id]},
+        "1" => {id: @post.id, comment_ids: [""]}
+      }}}
+      assert_response :forbidden
+      assert_equal @other_post, comment.reload.commentable
+    end
+
+    # The same through another association that has the post
+    with_permitted_params(UserResource, posts_attributes: [:id, comment_ids: []], latest_post_attributes: [:id, comment_ids: []]) do
+      with_authorized(keep_comments) do
+        patch madmin_user_path(@user), params: {user: {posts_attributes: {"0" => {id: @post.id, comment_ids: [comment.id]}}, latest_post_attributes: {comment_ids: [""]}}}
+        assert_response :forbidden
+        assert Comment.exists?(comment.id)
+      end
+    end
+  end
+
+  test "a record linked by id can't be deleted as a nested one without permission" do
+    with_permitted_params(UserResource, {post_ids: [], posts_attributes: [:id, :_destroy]}) do
+      with_authorized(->(action, record) { !(action == :destroy && record.is_a?(Post)) }) do
+        patch madmin_user_path(@user), params: {user: {post_ids: [@post.id, @other_post.id], posts_attributes: {"0" => {id: @other_post.id, _destroy: "1"}}}}
+        assert_response :forbidden
+        assert Post.exists?(@other_post.id)
+      end
+    end
+  end
+
+  test "adding or removing a child writes it, so it needs permission to update" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @other_post)
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(Comment)) }) do
+      patch madmin_post_path(@post), params: {post: {comment_ids: [comment.id]}}
+      assert_response :forbidden
+      assert_equal @other_post, comment.reload.commentable
+    end
+
+    # A join record is written instead
+    habtm = Habtm.create!(name: "Group", users: [])
+    user = @user
+    with_authorized(->(action, record) { !(action == :update && record == user) }) do
+      patch madmin_habtm_path(habtm), params: {habtm: {user_ids: [@user.id]}}
+      assert_equal [@user], habtm.reload.users
+    end
+  end
+
+  test "parts of parts need permission to update the record at the top" do
+    @post.update!(body: "Body")
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("embed"), filename: "embed.txt")
+    embed = ActiveStorage::Attachment.create!(name: "embeds", record: @post.rich_text_body, blob: blob)
+    embed.blob.preview_image.attach(io: StringIO.new("preview"), filename: "preview.png", content_type: "image/png")
+    preview = embed.blob.reload.preview_image.attachment
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(Post)) }) do
+      delete madmin_active_storage_attachment_path(embed)
+      assert_response :forbidden
+      patch madmin_active_storage_blob_path(embed.blob), params: {blob: {filename: "nope.txt"}}
+      assert_response :forbidden
+      delete madmin_active_storage_attachment_path(preview)
+      assert_response :forbidden
+
+      get madmin_active_storage_attachments_path
+      assert_select "a", text: "Edit", count: 0
+    end
+    assert_equal "embed.txt", embed.blob.reload.filename.to_s
+  end
+
+  test "creating asks about the class only" do
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("a"), filename: "a.txt")
+    params = {attachment: {name: "avatar", blob_id: blob.id, record: {value: @user.to_global_id}}}
+
+    with_authorized(->(action, record) { (action == :create) ? record == ActiveStorage::Attachment : true }) do
+      assert_difference "ActiveStorage::Attachment.count" do
+        post madmin_active_storage_attachments_path, params: params
+      end
+    end
+  end
+
+  test "the remove link follows the attachment's own limits" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+
+    with_accessible_records(->(records) { (records.klass == ActiveStorage::Attachment) ? records.none : records }) do
+      get madmin_user_path(@user)
+      assert_response :success
+      assert_select "a[data-turbo-method=delete]", count: 0
+    end
+  end
+
+  test "choices for a subclass work with a custom select" do
+    event = CommentEvent.create!
+    CommentEvent.create!
+    rule = ->(records) { (records.klass == Event) ? records.where(id: event.id).select("events.*", "1 AS extra") : records }
+
+    with_accessible_records(rule) do
+      controller = Madmin::EventsController.new
+      assert_equal [event], controller.send(:accessible_choices, CommentEvent.all).to_a
+    end
+  end
+
+  test "records a custom field casts to are checked" do
+    comment = Comment.create!(body: "Hi", user: @user, commentable: @post)
+
+    with_authorized(->(action, record) { !(action == :destroy && record.is_a?(Comment)) }) do
+      controller = Madmin::PostsController.new
+      assert_raises(Madmin::NotAuthorized) { controller.send(:authorize_params, @post, {"comments" => []}) }
+      assert_nothing_raised { controller.send(:authorize_params, @post, {"comments" => [comment]}) }
+    end
+  end
+
+  test "editing a belongs_to while switching it checks the new record" do
+    controller = Madmin::PostsController.new
+    Post.nested_attributes_options = Post.nested_attributes_options.merge(user: {update_only: true})
+    user = @user
+
+    with_authorized(->(action, record) { !(action == :update && record == user) }) do
+      attributes = {"user_id" => @user.id, "user_attributes" => {"post_ids" => []}}
+      assert_raises(Madmin::NotAuthorized) { controller.send(:authorize_params, @other_post, attributes) }
+      assert_raises(Madmin::NotAuthorized) { controller.send(:authorize_params, @other_post, attributes.except("user_id").merge("user" => @user)) }
+    end
+  ensure
+    Post.nested_attributes_options = Post.nested_attributes_options.except(:user)
+  end
+
   private
 
   def with_permitted_params(resource_class, params)
