@@ -3,6 +3,11 @@
 module Madmin
   module Fields
     class Attachment < Field
+      def csv_value(record)
+        attached = value(record)
+        attached.filename if attached&.attached?
+      end
+
       # Path for removing the attachment, or nil when it can't be removed
       def remove_path(attached)
         attachment_resource = Madmin.resource_for(attached)

@@ -37,6 +37,7 @@ Keep them in `Madmin::ApplicationController` rather than one resource's controll
 | `:create` | The new form and creating | The model class |
 | `:update` | The edit form and updating | The record |
 | `:destroy` | Deleting | The record |
+| `:export` | Exporting the index as CSV | The model class |
 | Any other name, like `:publish` | A custom action in the resource's controller | The record, or the model class when there isn't one |
 
 To make a rule for one model that covers both, compare the class: `(record.is_a?(Class) ? record : record.class) == Post`.
@@ -70,7 +71,7 @@ Deleting a record still deletes its `dependent: :destroy` associations without a
 
 Receives an ActiveRecord relation and returns it narrowed to what the user can reach. `records.klass` is the model. Return `records` itself for no limit, which also skips the extra checks.
 
-- Index pages, search, filters and scopes only find these records.
+- Index pages, CSV exports, search, filters and scopes only find these records.
 - Opening, changing or deleting any other record responds with 404. Bulk actions skip it.
 - `belongs_to` and polymorphic selects only offer these records. Requests that link to any other, or take one out of a `has_many`, get a 403 page. Links left as they are don't matter.
 
@@ -109,7 +110,13 @@ module Madmin
 end
 ```
 
-Every model with a resource then needs a policy, including Active Storage and Action Text models.
+Every model with a resource then needs a policy, including Active Storage and Action Text models. Policies also need an `export?` method, which `ApplicationPolicy` can define for all of them:
+
+```ruby
+class ApplicationPolicy
+  def export? = index?
+end
+```
 
 ## Customizing the refusal
 

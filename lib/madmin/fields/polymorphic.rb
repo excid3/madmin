@@ -11,6 +11,10 @@ module Madmin
         [value(record)].compact.difference(records.to_a) + records.to_a
       end
 
+      def csv_value(record)
+        csv_name(value(record))
+      end
+
       # `type` is no longer used, but customized form partials may still submit it
       def to_param
         {attribute_name => %i[type value]}

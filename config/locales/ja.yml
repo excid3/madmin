@@ -17,6 +17,7 @@ ja:
       new: 新規作成
       remove: 削除
       cancel: キャンセル
+      export: CSVエクスポート
     search:
       placeholder: 検索
     titles:

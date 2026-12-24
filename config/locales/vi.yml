@@ -17,6 +17,7 @@ vi:
       new: Tạo
       remove: Gỡ bỏ
       cancel: Hủy
+      export: Xuất CSV
     search:
       placeholder: Tìm kiếm
     titles:

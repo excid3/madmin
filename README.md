@@ -140,6 +140,24 @@ end
 
 Custom fields can offer a filter by returning `:string`, `:number`, `:date`, `:datetime` or `:boolean` from `self.filter_type`.
 
+### CSV Export
+
+Index pages have an Export CSV button that downloads every record in the list, on all pages, with the same columns, search, filters, scope and sorting.
+
+Cells hold the value itself rather than how the index displays it: text isn't truncated, currencies are plain numbers, associated records are written as their `display_name`, and `has_many` columns as a count. Text that a spreadsheet would run as a formula, like `=1+1` or the phone number `+1-555-0100`, gets a `'` in front. Custom fields can choose what to write with [`csv_value`](docs/custom_fields.md#csv-export).
+
+Resources that are `countless?`, or whose model has no table, don't have an export by default. Override `exportable?` to change that for a resource:
+
+```ruby
+class AuditLogResource < Madmin::Resource
+  def self.exportable?
+    false
+  end
+end
+```
+
+To decide it per user, check for `:export` in [`authorized?`](docs/authorization.md). The file is built during the request, so filter very large tables before exporting them.
+
 ### Resource Names
 
 Resource names in the menu, headings and buttons come from the model's translation when it has one, so they follow Rails' own `activerecord.models` keys:
@@ -336,7 +354,7 @@ class PostResource < Madmin::Resource
   end
 
   collection_action do
-    link_to "Export CSV", export_admin_posts_path(format: :csv), class: "btn btn-secondary"
+    link_to "Sync Posts", sync_admin_posts_path, class: "btn btn-secondary"
   end
 end
 ```

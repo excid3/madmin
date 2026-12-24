@@ -22,6 +22,11 @@
       <%= instance_exec(&action) %>
     <% end %>
 
+    <% if resource.exportable? && authorized?(:export, resource.model) %>
+      <%# Turbo can't show a file, and would start the export when the link is hovered %>
+      <%= link_to t("madmin.actions.export"), index_path_with(format: :csv), class: "btn btn-secondary", data: { turbo: false } %>
+    <% end %>
+
     <% if !resource.readonly? && authorized?(:create, resource.model) %>
       <%= link_to resource.new_path, class: "btn btn-secondary" do %>
         <%= t("madmin.actions.new") %> <%= tag.span resource.friendly_name, class: "hidden md:inline-block" %>

@@ -17,6 +17,7 @@ el:
       new: Νέο
       remove: Αφαίρεση
       cancel: Ακύρωση
+      export: Εξαγωγή CSV
     search:
       placeholder: Αναζήτηση
     titles:

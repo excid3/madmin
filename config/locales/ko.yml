@@ -17,6 +17,7 @@ ko:
       new: 새로 만들기
       remove: 제거
       cancel: 취소
+      export: CSV 내보내기
     search:
       placeholder: 검색
     titles:

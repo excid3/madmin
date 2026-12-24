@@ -18,6 +18,7 @@ pt-BR:
       new: Novo
       remove: Remover
       cancel: Cancelar
+      export: Exportar CSV
     search:
       placeholder: Buscar
     titles:
