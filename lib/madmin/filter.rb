@@ -47,7 +47,7 @@ module Madmin
     end
 
     def type
-      field.filter_type
+      @type ||= field&.filter_type
     end
 
     def value?
@@ -55,8 +55,8 @@ module Madmin
     end
 
     def valid?
-      field&.filter_type.present? && OPERATORS[type].include?(operator) &&
-        (!value? || (matching_operator? ? value.present? : typed_value.present? && known_choice?))
+      type.present? && OPERATORS[type].include?(operator) &&
+        (!value? || (matching_operator? ? value.present? : (typed_value.present? || typed_value == false) && known_choice?))
     end
 
     def apply(scope)

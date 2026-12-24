@@ -39,7 +39,7 @@ module Madmin
           "LOWER(CAST(#{klass.quoted_table_name}.#{column_to_query(column)} AS CHAR(256))) LIKE ?"
         end
 
-        resources.where(attr.name => klass.where(clauses.join(" OR "), *["%#{@query.downcase}%"] * clauses.size))
+        resources.where(attr.name => attr.field.associated_records.where(clauses.join(" OR "), *["%#{@query.downcase}%"] * clauses.size))
       end
     end
 

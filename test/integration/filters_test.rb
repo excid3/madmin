@@ -186,12 +186,41 @@ class FiltersTest < ActionDispatch::IntegrationTest
     authorless = posts(:one, :two)
 
     assert_posts_filtered [chris_post], column: "user", operator: "eq", value: @chris.id.to_s
-    assert_select ".filter-chip", text: /User\s+is\s+Chris Oliver/
-    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']", text: "Chris Oliver"
+    assert_select ".filter-chip", text: /User\s+is\s+#{@chris.id}/
+    assert_select ".filter-rows select[data-select-url-value='/madmin/users.json'] option[selected][value='#{@chris.id}']"
 
     assert_posts_filtered authorless, column: "user", operator: "blank"
     assert_posts_filtered [chris_post, other_post], column: "user", operator: "present"
     assert_posts_filtered [], column: "user", operator: "eq", value: "0"
+
+    # Kept for a missing record, so applying another filter doesn't drop this one
+    assert_select ".filter-rows select[name='filters[][value]'] option[selected][value='0']"
+  end
+
+  test "belongs_to filters only name records from a narrowed relation" do
+    field = PostResource.get_attribute(:user).field
+    id = @chris.id.to_s
+
+    assert_equal [[id, id]], field.filter_options(id)
+    assert_equal [["Chris Oliver", id]], field.filter_options(id) { |users| users.where(admin: true) }
+    assert_equal [[id, id]], field.filter_options(id) { |users| users.where(admin: false) }
+    assert_empty field.filter_options("")
+  end
+
+  test "select filters on a boolean column accept false" do
+    yes_no = Class.new(Madmin::Field) do
+      def self.filter_type = :select
+
+      def filter_options(value) = [["Yes", true], ["No", false]]
+    end
+    resource = Class.new(Madmin::Resource) do
+      model User
+      attribute :admin, field: yes_no
+    end
+
+    filters = Madmin::Filter.from_params(resource, [{column: "admin", operator: "eq", value: "false"}])
+    assert_equal [@other], filters.sole.apply(User.all).to_a
+    assert_empty Madmin::Filter.from_params(resource, [{column: "admin", operator: "eq", value: "maybe"}])
   end
 
   test "each filterable column has a template for its value" do
@@ -208,12 +237,11 @@ class FiltersTest < ActionDispatch::IntegrationTest
     assert_select "#filters select[name='filters[][column]'] option[value=user]"
     assert_select "#filters select[name='filters[][column]'] option[value=commentable]", count: 0
 
-    unrouted = Class.new(Madmin::Resource) do
-      model User::Profile
-      attribute :user
-    end
-    unrouted.get_attribute(:user).field.define_singleton_method(:associated_resource) { nil }
-    assert_empty unrouted.filterable_attributes
+    # The path helper still exists for the other actions
+    UserResource.define_singleton_method(:route?) { |action| action != :index && super(action) }
+    refute PostResource.get_attribute(:user).field.filter_type
+  ensure
+    UserResource.singleton_class.remove_method(:route?)
   end
 
   test "filter: false hides a column" do

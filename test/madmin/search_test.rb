@@ -75,6 +75,23 @@ class SearchTest < ActiveSupport::TestCase
     assert_empty Madmin::Search.new(Comment.all, CommentResource, "Oliver").run
   end
 
+  test "searching an association follows its scope" do
+    model = Class.new(Post) do
+      def self.name = "Post"
+      belongs_to :admin_user, -> { where(admin: true) }, class_name: "User", foreign_key: :user_id
+      belongs_to :same_day_user, ->(post) { where(created_at: post.created_at) }, class_name: "User", foreign_key: :user_id
+    end
+    resource = search_resource(model, :admin_user)
+    by_admin = Post.create!(title: "Hello", user: users(:one))
+    Post.create!(title: "Hello again", user: users(:two))
+
+    assert_equal [by_admin.id], Madmin::Search.new(model.all, resource, "Oliver").run.map(&:id)
+    assert_empty Madmin::Search.new(model.all, resource, users(:two).last_name).run.where.not(user_id: nil)
+
+    error = assert_raises(ArgumentError) { Madmin::Search.new(model.all, search_resource(model, :same_day_user), "Oliver").run }
+    assert_match "scope depends on the record", error.message
+  end
+
   test "customized query templates keep searching associations" do
     post = Post.create!(title: "Hello", user: users(:one))
     search = Class.new(Madmin::Search) do
@@ -90,6 +107,13 @@ class SearchTest < ActiveSupport::TestCase
   end
 
   private
+
+  def search_resource(post_model, association)
+    Class.new(Madmin::Resource) do
+      model post_model
+      attribute association, :belongs_to, searchable: [:last_name]
+    end
+  end
 
   def with_searchable_user(searchable)
     yield Class.new(PostResource) {

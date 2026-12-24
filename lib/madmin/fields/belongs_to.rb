@@ -28,10 +28,14 @@ module Madmin
         model.reflect_on_association(attribute_name).foreign_key.to_s
       end
 
-      # Only the current record, since the rest load from `filter_options_path`
+      # Only the current record, since the rest load from `filter_options_path`.
+      # The id comes from the URL, so the record is only named when a block
+      # narrows the relation to look it up in, and is labeled by its id otherwise
       def filter_options(value)
-        record = associated_class.find_by(associated_class.primary_key => value) if value.present?
-        record ? [[associated_resource.display_name(record), record.id]] : []
+        return [] if value.blank?
+
+        record = yield(associated_class.all).find_by(associated_class.primary_key => value) if block_given?
+        [[record ? associated_resource.display_name(record) : value, value]]
       end
 
       def filter_options_path = index_path
@@ -43,6 +47,15 @@ module Madmin
 
       def associated_class
         model.reflect_on_association(attribute_name).klass
+      end
+
+      # Records the association can load, following its scope
+      def associated_records
+        scope = model.reflect_on_association(attribute_name).scope
+        return associated_class.all unless scope
+        raise ArgumentError, "#{resource.name} can't search `#{attribute_name}` because the association's scope depends on the record" unless scope.arity.zero?
+
+        associated_class.all.instance_exec(&scope) || associated_class.all
       end
 
       def associated_resource
@@ -63,7 +76,7 @@ module Madmin
         association = model.try(:reflect_on_association, attribute_name)
         return false if association.nil? || association.polymorphic? || !super
 
-        [nil, associated_class.primary_key].include?(association.options[:primary_key]&.to_s) && index_path.present?
+        [nil, associated_class.primary_key].include?(association.options[:primary_key]&.to_s) && !!associated_resource&.route?(:index)
       end
     end
   end
