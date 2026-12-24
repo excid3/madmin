@@ -1,10 +1,15 @@
 ### Unreleased
 
+* Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately #429
+* Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`. Apps that override the `_filter` or `_filters` partial need to copy the new `data-filter-value` markup #429
+
+### 3.5.0
+
 * Add Brazilian Portuguese (pt-BR) locale #417
-* Search matches records by their primary key as well as their searchable text columns #421
+* Add Vietnamese (vi) locale #420
+* Search matches records by their exact primary key as well as their searchable text columns. If you customize `Madmin::Search` and override only one of `query_template` or `query_values`, update it to account for the primary key's extra condition and value #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
-* Search by an associated record by listing its columns on a `belongs_to` attribute, like `attribute :user, searchable: [:first_name, :last_name]`, or `searchable: true` for the associated resource's searchable attributes. Off by default. `Madmin::Search` customizations of `query_template` and `query_values` keep working, since associations are matched separately
-* Filter index pages by enum columns and `belongs_to` associations. Enums list their values and associations search the associated resource. Turn it off for an attribute with `filter: false`. Custom fields can offer the same kind of filter by returning `:select` from `self.filter_type` and their choices from `filter_options(value)`
+* Permit params by the form being saved. `edit: false` only hid a field, so a crafted request could still change it, and `form: false, new: true` showed a field without saving it. The same goes for `new: false`, `form: false, edit: true` and fields in nested forms. Existing overrides of `Resource.permitted_params` still work, but permit the same params on every form until they accept the action: `def self.permitted_params(action = :form)` #424
 
 ### 3.4.2
 

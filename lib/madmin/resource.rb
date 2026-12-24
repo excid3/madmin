@@ -145,8 +145,16 @@ module Madmin
         model.model_name.param_key
       end
 
-      def permitted_params
-        attributes.values.filter { |a| a.field.visible?(:form) }.map { |a| a.field.to_param }
+      # The params that can be saved for an action, which are those of the fields
+      # its form shows
+      def permitted_params(action = :form)
+        attributes.values.filter { |a| a.field.visible?(action) }.map { |a| a.field.permitted_param(action) }
+      end
+
+      # Calls permitted_params for an action. Overrides written before it took
+      # one still work, permitting the same params for every form
+      def permitted_params_for(action)
+        method(:permitted_params).arity.zero? ? permitted_params : permitted_params(action)
       end
 
       def display_name(record)
