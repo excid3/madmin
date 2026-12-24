@@ -47,11 +47,17 @@ module Madmin
       (param.is_a?(Hash) ? param.keys.first : param).to_s
     end
 
-    # Whether a submitted value only links `record` to records the user can
-    # reach. The block narrows a relation to those. Links the record already
-    # has are allowed, so it can be saved without changing them
+    # Whether a submitted value only changes links to records the user can
+    # reach. The block narrows a relation to those. Links left as they are
+    # don't count, so `record` can be saved without changing them
     def links_allowed?(record, value, &accessible)
       true
+    end
+
+    # The param permitted when saving from the given action's form. Nested fields
+    # override this, since their own fields can differ between forms
+    def permitted_param(action)
+      to_param
     end
 
     # Converts the submitted form value into the value assigned to the record
@@ -110,13 +116,15 @@ module Madmin
       "#{object.class} ##{object.id}"
     end
 
-    # Whether every value of the column belongs to a record the block keeps.
-    # Doesn't query when the block returns the relation as it was
-    def reachable?(records, column, values)
-      accessible = yield(records)
-      return true if accessible.equal?(records)
+    # Whether every value of the column belongs to a record that `accessible`
+    # keeps. The block returns the values. Without a limit it isn't called and
+    # nothing is queried
+    def reachable?(records, column, accessible)
+      narrowed = accessible.call(records)
+      return true if narrowed.equal?(records)
 
-      (values.map(&:to_s) - accessible.where(column => values).pluck(column).map(&:to_s)).empty?
+      values = yield
+      (values.map(&:to_s) - narrowed.where(column => values).pluck(column).map(&:to_s)).empty?
     end
 
     # Only database columns can be filtered, and not encrypted ones since their

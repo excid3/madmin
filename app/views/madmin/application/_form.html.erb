@@ -20,5 +20,7 @@
   <% end %>
 
   <%= form.submit class: "btn btn-primary" %>
-  <%= link_to t("madmin.actions.cancel"), (record.persisted? ? resource.show_path(record) : resource.index_path), class: "btn" %>
+  <% if record.persisted? ? authorized?(:show, record) : authorized?(:index, resource.model) %>
+    <%= link_to t("madmin.actions.cancel"), (record.persisted? ? resource.show_path(record) : resource.index_path), class: "btn" %>
+  <% end %>
 <% end %>

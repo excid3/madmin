@@ -3,7 +3,7 @@
 module Madmin
   module Fields
     class NestedHasMany < HasMany
-      include NestedLinks
+      include Nested
 
       DEFAULT_ATTRIBUTES = %w[_destroy id].freeze
       def nested_attributes
@@ -15,7 +15,11 @@ module Madmin
       end
 
       def to_param
-        {"#{attribute_name}_attributes": permitted_fields}
+        permitted_param(:form)
+      end
+
+      def permitted_param(action)
+        {"#{attribute_name}_attributes": permitted_fields(action)}
       end
 
       def to_partial_path(name)
@@ -36,8 +40,8 @@ module Madmin
 
       private
 
-      def permitted_fields
-        (resource.permitted_params - skipped_fields + DEFAULT_ATTRIBUTES).uniq
+      def permitted_fields(action)
+        (without_skipped(resource.permitted_params_for(action)) + DEFAULT_ATTRIBUTES).uniq
       end
 
       def skipped_fields

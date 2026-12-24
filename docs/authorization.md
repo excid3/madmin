@@ -54,7 +54,7 @@ class PostResource < Madmin::Resource
 end
 ```
 
-An attachment belongs to its record, so removing it needs `:destroy` on the attachment and `:update` on the record.
+An attachment belongs to its record, so removing it needs `:destroy` on the attachment and `:update` on the record, which also has to be one the user can reach. Creating an attachment or moving it to another record needs `:update` on that record as well.
 
 `readonly?` on a resource still applies to everyone, whatever `authorized?` returns.
 
@@ -64,16 +64,17 @@ Receives an ActiveRecord relation and returns it narrowed to what the user can r
 
 - Index pages, CSV exports, search, filters and scopes only find these records.
 - Opening, changing or deleting any other record responds with 404.
-- `belongs_to` and polymorphic selects only offer these records, and a form that links to any other is refused. Links a record already has are kept.
+- `belongs_to` and polymorphic selects only offer these records, and a form that links to any other is refused. Taking one out of a `has_many` is refused too, since that changes or deletes it. Links left as they are don't matter.
 
 Records are still named where a record the user can reach links to them, so a post shows its author's name either way.
 
 Some things aren't limited, so check these if you rely on them:
 
 - A foreign key shown as a plain attribute, like `attribute :user_id`, accepts any value. Use the association, `attribute :user`.
-- Records edited in [nested forms](../README.md#nested-forms) follow the permissions of the parent record.
+- Records edited in [nested forms](../README.md#nested-forms) follow the permissions of the parent record, even ones `accessible_records` leaves out.
 - Resources for models without a table never reach `accessible_records`. Limit those in `scoped_resources` and `authorized?`.
 - A controller that overrides `scoped_resources` without calling `super` has to call `accessible_records` itself.
+- Attachments, blobs and rich texts have resources of their own, listing those of every record. Limit those models too.
 - Items you add to `Madmin.menu` yourself are always shown.
 
 ## Using Pundit

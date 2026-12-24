@@ -36,9 +36,9 @@ module Madmin
     autoload :HasOne, "madmin/fields/has_one"
     autoload :Integer, "madmin/fields/integer"
     autoload :Json, "madmin/fields/json"
+    autoload :Nested, "madmin/fields/nested"
     autoload :NestedHasMany, "madmin/fields/nested_has_many"
     autoload :NestedHasOne, "madmin/fields/nested_has_one"
-    autoload :NestedLinks, "madmin/fields/nested_links"
     autoload :Password, "madmin/fields/password"
     autoload :Polymorphic, "madmin/fields/polymorphic"
     autoload :RichText, "madmin/fields/rich_text"
@@ -120,7 +120,7 @@ module Madmin
     end
 
     def resource_name_for(object)
-      if object.is_a? ::ActiveStorage::Attached
+      if defined?(::ActiveStorage::Attached) && object.is_a?(::ActiveStorage::Attached)
         "ActiveStorage::AttachmentResource"
       else
         "#{object.class.name}Resource"

@@ -2,10 +2,17 @@
 
 * Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations
 * Add CSV export to index pages. The Export CSV button downloads every record in the list with the current columns, search, filters, scope and sorting. Return false from `Resource.exportable?` to turn it off, or refuse `:export` in `authorized?`. It's off for `countless?` resources. Custom fields can override `csv_value`. Apps that already added their own export button will show both. Views copied into your app need the button added. Adds the `csv` gem as a dependency, since apps on Ruby 3.4 and later can't load it otherwise, and the `madmin.actions.export` translation
+* Saving a record is all or nothing. A form with a validation error no longer adds or removes has many records
+* `skip` on nested fields also refuses the skipped associations' ids. Only the inputs were left out, so a hand-made request could still change them
+* Keep a polymorphic field's current value in its select when the `collection` doesn't include it, instead of selecting another record
+
+### 3.5.0
 
 * Add Brazilian Portuguese (pt-BR) locale #417
-* Search matches records by their primary key as well as their searchable text columns #421
+* Add Vietnamese (vi) locale #420
+* Search matches records by their exact primary key as well as their searchable text columns. If you customize `Madmin::Search` and override only one of `query_template` or `query_values`, update it to account for the primary key's extra condition and value #421
 * Search by primary key on resources without searchable attributes, instead of ignoring the search. Text that matches nothing now returns no records there
+* Permit params by the form being saved. `edit: false` only hid a field, so a crafted request could still change it, and `form: false, new: true` showed a field without saving it. The same goes for `new: false`, `form: false, edit: true` and fields in nested forms. Existing overrides of `Resource.permitted_params` still work, but permit the same params on every form until they accept the action: `def self.permitted_params(action = :form)` #424
 
 ### 3.4.2
 
