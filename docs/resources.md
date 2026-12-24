@@ -21,6 +21,8 @@ Each attribute supports visibility options to control where it appears:
 | `description` | Help text displayed with the attribute |
 | `format`      | Lambda that formats the value on the index and show pages |
 
+Attributes hidden from the new or edit form can't be saved from it either. For example, `edit: false` lets an attribute be set when creating a record but not changed afterwards.
+
 ## Formatting Values
 
 Pass a lambda as `format` to change how a value is displayed on the index and show pages, without writing a custom field:
