@@ -54,6 +54,18 @@ class FieldFormatTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "doesn't read the value for a lambda without arguments" do
+    unread = Class.new(Madmin::Fields::Float) do
+      def value(_record) = raise("The value was read")
+    end
+
+    with_attribute(:float, field: unread, format: -> { "fixed" }) do
+      get madmin_numerical_path(@numerical)
+      assert_response :success
+      assert_select "td", text: "fixed"
+    end
+  end
+
   test "can be set in the attribute's block" do
     with_attribute(:float, ->(config) { config.format = ->(value) { "#{value}!" } }) do
       get madmin_numerical_path(@numerical)

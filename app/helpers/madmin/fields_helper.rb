@@ -23,6 +23,8 @@ module Madmin
       types = format.parameters.map(&:first)
       accepted = types.count { |type| type.in?([:req, :opt]) }
       accepted = 1 if accepted.zero? && types.include?(:rest)
+      return [] if accepted.zero? # Reading the value could run a query
+
       [field.value(record), record].first(accepted)
     end
   end
