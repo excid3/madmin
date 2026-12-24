@@ -27,6 +27,8 @@ ko:
         one: 제출한 내용에 오류가 1개 있습니다
         other: 제출한 내용에 오류가 %{count}개 있습니다
     flash:
+      created: "%{name}을(를) 생성했습니다"
+      updated: "%{name}을(를) 수정했습니다"
       destroy_failed: "%{name}을(를) 삭제할 수 없습니다"
       destroy_restricted: "다른 레코드가 참조하고 있어 %{name}을(를) 삭제할 수 없습니다"
     confirmations:

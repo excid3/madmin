@@ -28,6 +28,8 @@ pt-BR:
         one: Houve 1 erro ao enviar o formulário
         other: Houve %{count} erros ao enviar o formulário
     flash:
+      created: "%{name}: criação concluída"
+      updated: "%{name}: atualização concluída"
       readonly: "%{name} está em modo somente leitura"
       destroy_failed: "Não foi possível excluir %{name}"
       destroy_restricted: "Não foi possível excluir %{name} porque há outros registros vinculados"

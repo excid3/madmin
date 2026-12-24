@@ -27,6 +27,8 @@ en:
         one: There was 1 error with your submission
         other: There were %{count} errors with your submission
     flash:
+      created: "%{name} was created"
+      updated: "%{name} was updated"
       readonly: "%{name} is read-only"
       destroy_failed: "%{name} could not be deleted"
       destroy_restricted: "%{name} could not be deleted because other records depend on it"
