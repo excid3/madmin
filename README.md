@@ -46,7 +46,10 @@ rails g madmin:resource ActionText::RichText
 
 ### Avoid N+1 queries
 
-Index pages preload the `belongs_to`, polymorphic, `has_one`, attachment and rich text columns they show. `has_many` columns run a `COUNT` per row (use a counter cache to avoid it), and a `has_one` with a scope loads per row, since preloading either could load far more records than the page shows.
+Index pages preload the `belongs_to`, polymorphic, `has_one`, single attachment and rich text columns they show. These still run a query per row, since preloading them could load far more records than the page shows:
+
+- `has_many` and multiple attachment columns, which `COUNT` each row's records. A counter cache avoids it for `has_many`.
+- A `has_one` with a scope, or that goes through an association with one.
 
 To preload anything else, such as an association used in `display_name`, override the `scoped_resources` method in the controller:
 

@@ -99,9 +99,9 @@ module Madmin
     # Loads what the index columns show in one query per association instead of
     # one per row. Associations `scoped_resources` already loaded are skipped
     def preload_associations(records)
-      resource.index_preloads.each do |association|
+      resource.index_preloads.each do |association, nested|
         preload_batches(records.to_a, association).each do |batch|
-          ::ActiveRecord::Associations::Preloader.new(records: batch, associations: association).call
+          ::ActiveRecord::Associations::Preloader.new(records: batch, associations: {association => nested}).call
         end
       end
     end
@@ -109,7 +109,7 @@ module Madmin
     # Polymorphic associations load one type at a time. Before Rails 8.0, the
     # preloader mixes up types that share a table and returns the wrong class
     def preload_batches(records, association)
-      reflection = resource.model.reflect_on_association(association) unless association.is_a?(Hash)
+      reflection = resource.model.reflect_on_association(association)
       return [records] unless reflection&.polymorphic?
 
       records.group_by { |record| record[reflection.foreign_type] }.values

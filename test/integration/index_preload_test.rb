@@ -1,5 +1,28 @@
 require "test_helper"
 
+# Shares a table with Post without being an STI subclass
+class PreloadEntry < ApplicationRecord
+  self.table_name = "posts"
+  belongs_to :user
+end
+
+class CommentableClassField < Madmin::Fields::String
+  def self.field_type = "string"
+
+  def index_preload = {commentable: :user}
+
+  def value(record) = record.commentable.class.name
+end
+
+class PreloadUser < ApplicationRecord
+  self.table_name = "users"
+  has_one :profile, class_name: "User::Profile", foreign_key: :user_id
+  has_one :profile_user, through: :profile, source: :user
+  has_one :latest_post, -> { order(created_at: :desc).limit(1) }, class_name: "Post", foreign_key: :user_id
+  has_one :latest_post_user, through: :latest_post, source: :user
+  has_one :any_post, through: :profile_user, source: :posts
+end
+
 class IndexPreloadTest < ActionDispatch::IntegrationTest
   setup do
     @users = 6.times.map { |i| User.create!(first_name: "User", last_name: i.to_s, password: "password") }
@@ -30,6 +53,21 @@ class IndexPreloadTest < ActionDispatch::IntegrationTest
     assert_operator queries.grep(/FROM .users./).size, :<=, 2
   end
 
+  test "nested preloads of a polymorphic association keep types that share a table apart" do
+    entry = PreloadEntry.find(@posts.first.id)
+    Comment.create!(body: "Hi", user: entry.user, commentable: @posts.first)
+    Comment.create!(body: "Hi", user: entry.user, commentable: entry)
+
+    original = CommentResource.attributes
+    CommentResource.attributes = original.except(:commentable)
+    CommentResource.attribute :kind, field: CommentableClassField, index: true
+    get madmin_comments_path
+    assert_select "tbody td", text: "Post", count: 1
+    assert_select "tbody td", text: "PreloadEntry", count: 1
+  ensure
+    CommentResource.attributes = original
+  end
+
   test "json index doesn't preload" do
     create_comments(@posts)
     queries = capture_queries { get madmin_comments_path(format: :json) }
@@ -37,7 +75,7 @@ class IndexPreloadTest < ActionDispatch::IntegrationTest
     assert_empty queries.grep(/FROM .(users|posts)./)
   end
 
-  test "attachment and rich text columns are preloaded" do
+  test "single attachment and rich text columns are preloaded, multiple attachments are counted" do
     @posts.each do |post|
       post.update!(body: "Hello #{post.title}")
       post.image.attach(io: StringIO.new("text"), filename: "image.txt", content_type: "text/plain")
@@ -49,7 +87,10 @@ class IndexPreloadTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "tbody td", text: "image.txt", count: 6
       assert_equal 1, queries.grep(/FROM .action_text_rich_texts./).size
-      assert_equal 2, queries.grep(/FROM .active_storage_attachments./).size
+      attachment_queries = queries.grep(/FROM .active_storage_attachments./)
+      counts, loads = attachment_queries.partition { |sql| sql.include?("COUNT(") }
+      assert_equal css_select("tbody tr").size, counts.size
+      assert_equal 1, loads.size
       assert_equal 1, queries.grep(/FROM .active_storage_blobs./).size
     end
   end
@@ -81,8 +122,8 @@ end
 
 class FieldIndexPreloadTest < ActiveSupport::TestCase
   test "resources preload only the associations their index shows" do
-    assert_equal [:user, :commentable], CommentResource.index_preloads
-    assert_equal [:user], PostResource.index_preloads
+    assert_equal [[:user, []], [:commentable, []]], CommentResource.index_preloads
+    assert_equal [[:user, []]], PostResource.index_preloads
     assert_empty UserResource.index_preloads
   end
 
@@ -91,7 +132,15 @@ class FieldIndexPreloadTest < ActiveSupport::TestCase
     assert_nil UserResource.get_attribute(:latest_post).field.index_preload
   end
 
-  test "has_many is not preloaded" do
+  test "has_one through is preloaded unless the chain picks one of many" do
+    preloads = [:profile_user, :latest_post_user, :any_post].map do |name|
+      Madmin::Fields::HasOne.new(attribute_name: name, model: PreloadUser, resource: nil, options: {}).index_preload
+    end
+    assert_equal [:profile_user, nil, nil], preloads
+  end
+
+  test "has_many and multiple attachments are not preloaded" do
+    assert_nil PostResource.get_attribute(:attachments).field.index_preload
     assert_nil UserResource.get_attribute(:comments).field.index_preload
     assert_nil UserResource.get_attribute(:posts).field.index_preload
   end
