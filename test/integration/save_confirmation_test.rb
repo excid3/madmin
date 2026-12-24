@@ -18,6 +18,14 @@ class SaveConfirmationTest < ActionDispatch::IntegrationTest
     assert_select ".alert-notice", text: "Post was updated"
   end
 
+  test "destroy confirms the record was deleted" do
+    delete madmin_post_path(posts(:one))
+
+    assert_redirected_to madmin_posts_path
+    follow_redirect!
+    assert_select ".alert-notice", text: "Post was deleted"
+  end
+
   test "a record that fails to save shows no confirmation" do
     patch madmin_post_path(posts(:one)), params: {post: {metadata: "{invalid"}}
 
@@ -29,7 +37,7 @@ class SaveConfirmationTest < ActionDispatch::IntegrationTest
     Madmin::Engine.root.glob("config/locales/*.yml").each do |file|
       locale, translations = YAML.load_file(file).first
 
-      %w[created updated].each do |key|
+      %w[created updated destroyed].each do |key|
         assert_includes translations.dig("madmin", "flash", key).to_s, "%{name}", "#{locale} is missing madmin.flash.#{key}"
       end
     end

@@ -29,6 +29,7 @@ el:
     flash:
       created: "%{name}: η δημιουργία ολοκληρώθηκε"
       updated: "%{name}: η ενημέρωση ολοκληρώθηκε"
+      destroyed: "%{name}: η διαγραφή ολοκληρώθηκε"
       readonly: "%{name}: μόνο για ανάγνωση"
       destroy_failed: "%{name}: η διαγραφή απέτυχε"
       destroy_restricted: "%{name}: η διαγραφή απέτυχε επειδή άλλες εγγραφές εξαρτώνται από αυτήν"

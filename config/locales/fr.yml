@@ -29,6 +29,7 @@ fr:
     flash:
       created: "%{name} a été créé"
       updated: "%{name} a été mis à jour"
+      destroyed: "%{name} a été supprimé"
       readonly: "%{name} est en lecture seule"
       destroy_failed: "%{name} n'a pas pu être supprimé"
       destroy_restricted: "%{name} n'a pas pu être supprimé car d'autres enregistrements en dépendent"

@@ -30,6 +30,7 @@ pt-BR:
     flash:
       created: "%{name}: criação concluída"
       updated: "%{name}: atualização concluída"
+      destroyed: "%{name}: exclusão concluída"
       readonly: "%{name} está em modo somente leitura"
       destroy_failed: "Não foi possível excluir %{name}"
       destroy_restricted: "Não foi possível excluir %{name} porque há outros registros vinculados"

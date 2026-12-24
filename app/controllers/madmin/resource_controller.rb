@@ -50,7 +50,7 @@ module Madmin
 
     def destroy
       if @record.destroy
-        redirect_to resource.index_path, status: :see_other
+        redirect_to resource.index_path, notice: t("madmin.flash.destroyed", name: resource.friendly_name), status: :see_other
       else
         destroy_failed destroy_errors
       end
