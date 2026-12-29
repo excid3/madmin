@@ -58,7 +58,7 @@ module Madmin
 
     # Attachments can't be changed when their record's resource is read-only
     def owner_readonly?(record)
-      return false unless record.is_a?(::ActiveRecord::Base) && record.class.base_class.name == "ActiveStorage::Attachment"
+      return false unless record.is_a?(::ActiveRecord::Base) && attachment?(record)
 
       direct_owners(record).any? { |owner| resource_for(owner.class)&.readonly? }
     end
@@ -143,8 +143,30 @@ module Madmin
 
     # An owner that its model's default scope hides, like a soft deleted one
     def unscoped_owner(part)
-      klass = part.association(:record).klass
-      klass.unscoped.find_by(klass.primary_key => part.record_id) if klass && part.record_id
+      load_unscoped_owners([part])
+      @unscoped_owners[[part.record_type, part.record_id.to_s]]
+    end
+
+    # Looks up the hidden owners of parts with the same type of record at once
+    def load_unscoped_owners(parts)
+      @unscoped_owners ||= {}
+      ids = parts.filter_map { |part| part.record_id.presence&.to_s }.uniq
+      ids.reject! { |id| @unscoped_owners.key?([parts.first.record_type, id]) }
+      return if ids.empty? || (klass = parts.first.association(:record).klass).nil?
+
+      found = klass.unscoped.where(klass.primary_key => ids).index_by { |owner| owner.id.to_s }
+      ids.each { |id| @unscoped_owners[[parts.first.record_type, id]] = found[id] }
+    end
+
+    # Linking a blob shows its file, so it needs permission for the records it's a part of
+    def authorize_blob(blob)
+      preload_owners([blob])
+      check_reach(owners_of(blob))
+      raise Madmin::NotAuthorized unless owners_changeable?(blob)
+    end
+
+    def attachment?(record)
+      record.class.base_class.name == "ActiveStorage::Attachment"
     end
 
     def authorize_change(action, record)
@@ -191,7 +213,10 @@ module Madmin
       added = klass.where(klass.primary_key => ids - current.map { |linked| linked.id.to_s }).to_a
 
       check_reach(removed + added)
-      added.each { |linked| authorize_link(linked, association) }
+      added.each do |linked|
+        authorize_link(linked, association)
+        authorize_blob(linked.blob) if attachment?(linked) && linked.blob
+      end
       removed.each { |linked| authorize_link(linked, association, action: deletes_removed?(association) ? :destroy : :update) }
       linked_to(record, association).concat(added)
     end
@@ -343,13 +368,11 @@ module Madmin
         linked = record.public_send(association.name)
         next if linked.nil? && !limited # Left for the validations
         raise Madmin::NotAuthorized unless linked && reachable?(linked)
-        next unless blob
-
-        # Linking a blob shows its file, so it needs permission for the records it's a part of
-        preload_owners([linked])
-        check_reach(owners_of(linked))
-        raise Madmin::NotAuthorized unless owners_changeable?(linked)
+        authorize_blob(linked) if blob
       end
+
+      # Moving an attachment to another record links its blob there
+      authorize_blob(record.blob) if attachment?(record) && changed.any? { |association| association.name == :record } && record.blob
 
       # Its new owner changes too
       raise Madmin::NotAuthorized if changed.any? && (!owners_changeable?(record) || owner_readonly?(record))
@@ -388,6 +411,8 @@ module Madmin
     def preload_owner_records(parts)
       parts.group_by(&:record_type).each_value do |group|
         preload_parts(group, :record)
+        hidden = group.reject(&:record)
+        load_unscoped_owners(hidden) if hidden.any?
       rescue NameError # The owner's class doesn't exist anymore
       end
     end

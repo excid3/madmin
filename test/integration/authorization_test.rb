@@ -225,6 +225,41 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "moving an attachment without an owner asks about its blob's other owners" do
+    @other_user.avatar.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
+    orphan = ActiveStorage::Attachment.create!(name: "attachments", record: @post, blob: @other_user.avatar.blob)
+    orphan.update_columns(record_id: 0)
+    other_user = @other_user
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
+      patch madmin_active_storage_attachment_path(orphan), params: {attachment: {record: {value: @user.to_global_id}}}
+      assert_response :forbidden
+      assert_equal 0, orphan.reload.record_id
+
+      with_permitted_params(PostResource, attachments_attachment_ids: []) do
+        patch madmin_post_path(@post), params: {post: {attachments_attachment_ids: [orphan.id]}}
+        assert_response :forbidden
+      end
+    end
+  end
+
+  test "looks up owners that a default scope hides together" do
+    posts = Array.new(5) { |i| Post.create!(title: "Post #{i}", user: @user) }
+    posts.each do |post|
+      post.attachments.attach(io: StringIO.new("a"), filename: "a.txt", content_type: "text/plain")
+      post.attachments.first.update_columns(record_type: "HiddenPost")
+    end
+
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| queries << event.payload[:sql] }
+    get madmin_active_storage_attachments_path
+    assert_response :success
+    # The preload, and one for all those it doesn't find
+    assert_operator queries.grep(/FROM \W?posts\W/).size, :<=, 2
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   test "linking a blob asks about owners that a default scope hides" do
     @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
     @other_post.attachments.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
