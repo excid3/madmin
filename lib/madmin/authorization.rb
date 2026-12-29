@@ -133,12 +133,17 @@ module Madmin
 
       case record.class.base_class.name
       when "ActiveStorage::Attachment", "ActionText::RichText" then [record.record].compact
-      when "ActiveStorage::Blob" then record.attachments.filter_map(&:record)
+      when "ActiveStorage::Blob" then record.attachments.flat_map { |attachment| direct_owners(attachment) }
       when "ActiveStorage::VariantRecord" then [record.blob].compact
       else []
       end
     rescue NameError # The owner's class doesn't exist anymore
       []
+    end
+
+    # Whether records of the class are a part of others, see `direct_owners`
+    def part?(klass)
+      %w[ActiveStorage::Attachment ActiveStorage::Blob ActiveStorage::VariantRecord ActionText::RichText].include?(klass.base_class.name)
     end
 
     def authorize_change(action, record)
@@ -328,10 +333,13 @@ module Madmin
         next if Array(association.foreign_key).any? { |column| record[column].blank? }
 
         klass = record.association(association.name).klass
-        next if klass.nil? || !limited_records(resource_model(klass))
+        next if klass.nil? || !(part?(klass) || limited_records(resource_model(klass)))
 
         linked = record.public_send(association.name)
-        raise Madmin::NotAuthorized unless linked && reachable?(linked)
+        # Linking a blob shows its file, so it needs permission for the records it's a part of
+        preload_owners([linked])
+        check_reach(owners_of(linked))
+        raise Madmin::NotAuthorized unless linked && reachable?(linked) && owners_changeable?(linked)
       end
 
       # Its new owner changes too

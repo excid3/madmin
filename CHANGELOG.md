@@ -1,5 +1,7 @@
 ### Unreleased
 
+* Security: linking a blob to an attachment now also needs `:update` on every record the blob is already attached to. Apps that restrict users with `authorized?` or `accessible_records` without limiting `ActiveStorage::Blob` let a user who can edit attachments put another record's file on their own record and open it. Only 3.6.0 is affected, and not apps that allow everything, which is the default. Thanks to Ugur Celik ([@ucsurf](https://github.com/ucsurf)) for reporting it. A blob attached to a record whose model was deleted also no longer skips the check on its other records
+
 ### 3.6.0
 
 * Add per-user authorization. Override `authorized?(action, record)` in `Madmin::ApplicationController` to decide what the signed in user can do, and `accessible_records(records)` to limit the records they can reach. Links, buttons, the menu and every resource controller action follow them. Everything is allowed by default. See docs/authorization.md. If your `Madmin::ApplicationController` already has a method with either name, rename it. Views copied into your app keep showing links that are refused until you add the `authorized?` checks to them. Adds the `madmin.not_authorized` translations #428

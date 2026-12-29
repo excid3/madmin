@@ -181,6 +181,50 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "linking a blob needs permission to update the records it's attached to" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    attachment, blob = @user.avatar.attachment, @other_user.avatar.blob
+    user, other_user = @user, @other_user
+
+    refused = -> do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {blob_id: blob.id}}
+      assert_response :forbidden
+      assert_not_equal blob, attachment.reload.blob
+
+      assert_no_difference "ActiveStorage::Attachment.count" do
+        post madmin_active_storage_attachments_path, params: {attachment: {name: "avatar", blob_id: blob.id, record: {value: user.to_global_id}}}
+        assert_response :forbidden
+      end
+    end
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }, &refused)
+    with_accessible_records(->(records) { (records.klass == User) ? records.where(id: user.id) : records }, &refused)
+  end
+
+  test "an attachment to a deleted model doesn't hide a blob's other owners" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    blob, other_user = @other_user.avatar.blob, @other_user
+    ActiveStorage::Attachment.create!(name: "avatar", record: @post, blob: blob).update_columns(record_type: "DeletedModel")
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob.id}}
+      assert_response :forbidden
+      patch madmin_active_storage_blob_path(blob), params: {blob: {filename: "nope.txt"}}
+      assert_response :forbidden
+    end
+  end
+
+  test "links blobs of records that can be updated" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    attachment, blob = @user.avatar.attachment, @other_user.avatar.blob
+
+    with_authorized(->(action, record) { true }) do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {blob_id: blob.id}}
+      assert_redirected_to madmin_active_storage_attachment_path(attachment)
+      assert_equal blob, attachment.reload.blob
+    end
+  end
+
   test "ids and cancel aren't links to pages that are refused" do
     with_authorized(self.class.except(:show)) do
       get madmin_posts_path
