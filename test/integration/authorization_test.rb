@@ -1,5 +1,14 @@
 require "test_helper"
 
+class HiddenPost < ApplicationRecord
+  self.table_name = "posts"
+  default_scope { where(title: "Nothing has this title") }
+end
+
+class SharedTablePost < ApplicationRecord
+  self.table_name = "posts"
+end
+
 class AuthorizationTest < ActionDispatch::IntegrationTest
   # Bodies for `authorized?`
   def self.only(*actions) = ->(action, record) { actions.include?(action) }
@@ -178,6 +187,125 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
         post madmin_active_storage_attachments_path, params: {attachment: {name: "avatar", blob_id: attachment.blob_id, record: {value: other_user.to_global_id}}}
         assert_response :forbidden
       end
+    end
+  end
+
+  test "linking a blob needs permission to update the records it's attached to" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    attachment, blob = @user.avatar.attachment, @other_user.avatar.blob
+    user, other_user = @user, @other_user
+
+    refused = -> do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {blob_id: blob.id}}
+      assert_response :forbidden
+      assert_not_equal blob, attachment.reload.blob
+
+      assert_no_difference "ActiveStorage::Attachment.count" do
+        post madmin_active_storage_attachments_path, params: {attachment: {name: "avatar", blob_id: blob.id, record: {value: user.to_global_id}}}
+        assert_response :forbidden
+      end
+    end
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }, &refused)
+    with_accessible_records(->(records) { (records.klass == User) ? records.where(id: user.id) : records }, &refused)
+  end
+
+  test "an attachment to a deleted model doesn't hide a blob's other owners" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    blob, other_user = @other_user.avatar.blob, @other_user
+    # The one to the deleted model is found first
+    @other_user.avatar.attachment.update_columns(record_type: "DeletedModel")
+    ActiveStorage::Attachment.create!(name: "avatar", record: @other_user, blob: blob)
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob.id}}
+      assert_response :forbidden
+      patch madmin_active_storage_blob_path(blob), params: {blob: {filename: "nope.txt"}}
+      assert_response :forbidden
+    end
+  end
+
+  test "moving an attachment without an owner asks about its blob's other owners" do
+    @other_user.avatar.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
+    orphan = ActiveStorage::Attachment.create!(name: "attachments", record: @post, blob: @other_user.avatar.blob)
+    orphan.update_columns(record_id: 0)
+    other_user = @other_user
+
+    with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
+      patch madmin_active_storage_attachment_path(orphan), params: {attachment: {record: {value: @user.to_global_id}}}
+      assert_response :forbidden
+      assert_equal 0, orphan.reload.record_id
+
+      with_permitted_params(PostResource, attachments_attachment_ids: []) do
+        patch madmin_post_path(@post), params: {post: {attachments_attachment_ids: [orphan.id]}}
+        assert_response :forbidden
+      end
+    end
+  end
+
+  test "looks up owners that a default scope hides together" do
+    posts = Array.new(5) { |i| Post.create!(title: "Post #{i}", user: @user) }
+    posts.each do |post|
+      post.attachments.attach(io: StringIO.new("a"), filename: "a.txt", content_type: "text/plain")
+      post.attachments.first.update_columns(record_type: "HiddenPost")
+    end
+
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| queries << event.payload[:sql] }
+    get madmin_active_storage_attachments_path
+    assert_response :success
+    # The preload, and one for all those it doesn't find
+    assert_operator queries.grep(/FROM \W?posts\W/).size, :<=, 2
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
+  test "linking a blob asks about owners that a default scope hides" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    @other_post.attachments.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
+    @other_post.attachments.first.update_columns(record_type: "HiddenPost")
+    blob_id = @other_post.attachments.first.blob_id
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(HiddenPost)) }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob_id}}
+      assert_response :forbidden
+    end
+    with_accessible_records(->(records) { (records.klass == HiddenPost) ? records.none : records }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob_id}}
+      assert_response :forbidden
+    end
+  end
+
+  test "linking a blob asks about owners of different models that share a table" do
+    @user.avatar.attach(io: StringIO.new("avatar"), filename: "avatar.txt", content_type: "text/plain")
+    @post.attachments.attach(io: StringIO.new("other"), filename: "other.txt", content_type: "text/plain")
+    blob = @post.attachments.first.blob
+    ActiveStorage::Attachment.create!(name: "attachments", record: @other_post, blob: blob).update_columns(record_type: "SharedTablePost")
+
+    with_authorized(->(action, record) { !(action == :update && record.is_a?(SharedTablePost)) }) do
+      patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob.id}}
+      assert_response :forbidden
+    end
+  end
+
+  test "a missing blob is left for the validations unless blobs are limited" do
+    controller = Madmin::PostsController.new
+    attachment = ActiveStorage::Attachment.new(name: "avatar", record: @user, blob_id: 0)
+    assert_nothing_raised { controller.send(:authorize_changes, attachment) }
+
+    with_accessible_records(->(records) { (records.klass == ActiveStorage::Blob) ? records.where(id: 1) : records }) do
+      assert_raises(Madmin::NotAuthorized) { Madmin::PostsController.new.send(:authorize_changes, attachment) }
+    end
+  end
+
+  test "links blobs of records that can be updated" do
+    [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
+    attachment, blob = @user.avatar.attachment, @other_user.avatar.blob
+
+    with_authorized(->(action, record) { true }) do
+      patch madmin_active_storage_attachment_path(attachment), params: {attachment: {blob_id: blob.id}}
+      assert_redirected_to madmin_active_storage_attachment_path(attachment)
+      assert_equal blob, attachment.reload.blob
     end
   end
 
