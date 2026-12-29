@@ -204,7 +204,7 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
   test "an attachment to a deleted model doesn't hide a blob's other owners" do
     [@user, @other_user].each { |user| user.avatar.attach(io: StringIO.new(user.id.to_s), filename: "avatar.txt", content_type: "text/plain") }
     blob, other_user = @other_user.avatar.blob, @other_user
-    ActiveStorage::Attachment.create!(name: "avatar", record: @post, blob: blob).update_columns(record_type: "DeletedModel")
+    ActiveStorage::Attachment.create!(name: "attachments", record: @post, blob: blob).update_columns(record_type: "DeletedModel")
 
     with_authorized(->(action, record) { !(action == :update && record == other_user) }) do
       patch madmin_active_storage_attachment_path(@user.avatar.attachment), params: {attachment: {blob_id: blob.id}}
