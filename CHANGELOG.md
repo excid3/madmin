@@ -1,6 +1,6 @@
 ### Unreleased
 
-* Security: linking a blob to an attachment now also needs `:update` on every record the blob is already attached to. Apps that restrict users with `authorized?` or `accessible_records` without limiting `ActiveStorage::Blob` let a user who can edit attachments put another record's file on their own record and open it. Only 3.6.0 is affected, and not apps that allow everything, which is the default. Thanks to Ugur Celik ([@ucsurf](https://github.com/ucsurf)) for reporting it. A blob attached to a record whose model was deleted also no longer skips the check on its other records #434
+* Security: linking a blob, such as to an attachment, now also needs `:update` on every record the blob is already attached to. Apps that restrict users with `authorized?` or `accessible_records` without limiting `ActiveStorage::Blob` let a user who can edit attachments put another record's file on their own record and open it. Only 3.6.0 is affected, and not apps that allow everything, which is the default. Thanks to Ugur Celik ([@ucsurf](https://github.com/ucsurf)) for reporting it. A blob attached to a record whose model was deleted no longer skips the check on its other records, and records hidden by a default scope are checked too #434
 
 ### 3.6.0
 

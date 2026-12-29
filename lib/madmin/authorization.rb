@@ -132,7 +132,7 @@ module Madmin
       return [] unless record.is_a?(::ActiveRecord::Base)
 
       case record.class.base_class.name
-      when "ActiveStorage::Attachment", "ActionText::RichText" then [record.record].compact
+      when "ActiveStorage::Attachment", "ActionText::RichText" then [record.record || unscoped_owner(record)].compact
       when "ActiveStorage::Blob" then record.attachments.flat_map { |attachment| direct_owners(attachment) }
       when "ActiveStorage::VariantRecord" then [record.blob].compact
       else []
@@ -141,9 +141,10 @@ module Madmin
       []
     end
 
-    # Whether records of the class are a part of others, see `direct_owners`
-    def part?(klass)
-      %w[ActiveStorage::Attachment ActiveStorage::Blob ActiveStorage::VariantRecord ActionText::RichText].include?(klass.base_class.name)
+    # An owner that its model's default scope hides, like a soft deleted one
+    def unscoped_owner(part)
+      klass = part.association(:record).klass
+      klass.unscoped.find_by(klass.primary_key => part.record_id) if klass && part.record_id
     end
 
     def authorize_change(action, record)
@@ -333,13 +334,21 @@ module Madmin
         next if Array(association.foreign_key).any? { |column| record[column].blank? }
 
         klass = record.association(association.name).klass
-        next if klass.nil? || !(part?(klass) || limited_records(resource_model(klass)))
+        next if klass.nil?
+
+        limited = limited_records(resource_model(klass))
+        blob = klass.base_class.name == "ActiveStorage::Blob"
+        next unless limited || blob
 
         linked = record.public_send(association.name)
+        next if linked.nil? && !limited # Left for the validations
+        raise Madmin::NotAuthorized unless linked && reachable?(linked)
+        next unless blob
+
         # Linking a blob shows its file, so it needs permission for the records it's a part of
         preload_owners([linked])
         check_reach(owners_of(linked))
-        raise Madmin::NotAuthorized unless linked && reachable?(linked) && owners_changeable?(linked)
+        raise Madmin::NotAuthorized unless owners_changeable?(linked)
       end
 
       # Its new owner changes too
@@ -363,16 +372,28 @@ module Madmin
 
       while (records = records.grep(::ActiveRecord::Base).select { |record| seen.add?([record.class.base_class, record.id]) }).any?
         records.group_by { |record| record.class.base_class.name }.each do |name, parts|
-          associations = case name
-          when "ActiveStorage::Attachment", "ActionText::RichText" then :record
-          when "ActiveStorage::Blob" then {attachments: :record}
-          when "ActiveStorage::VariantRecord" then :blob
+          case name
+          when "ActiveStorage::Attachment", "ActionText::RichText" then preload_owner_records(parts)
+          when "ActiveStorage::Blob"
+            preload_parts(parts, :attachments)
+            preload_owner_records(parts.flat_map { |blob| blob.attachments.to_a })
+          when "ActiveStorage::VariantRecord" then preload_parts(parts, :blob)
           end
-          ::ActiveRecord::Associations::Preloader.new(records: parts, associations: associations).call if associations
-        rescue NameError # An owner's class doesn't exist anymore
         end
         records = records.flat_map { |record| direct_owners(record) }
       end
+    end
+
+    # One type at a time, since the preloader mixes up types that share a table before Rails 8.0
+    def preload_owner_records(parts)
+      parts.group_by(&:record_type).each_value do |group|
+        preload_parts(group, :record)
+      rescue NameError # The owner's class doesn't exist anymore
+      end
+    end
+
+    def preload_parts(records, association)
+      ::ActiveRecord::Associations::Preloader.new(records: records, associations: association).call
     end
   end
 end
